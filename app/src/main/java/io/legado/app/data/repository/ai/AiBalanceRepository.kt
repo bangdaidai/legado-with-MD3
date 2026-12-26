@@ -7,7 +7,9 @@ import io.legado.app.domain.gateway.AiBalanceGateway
 import io.legado.app.domain.model.AiBalanceInfo
 import io.legado.app.domain.model.AiBalanceResult
 import io.legado.app.help.http.await
+import io.legado.app.help.http.hasUserInfo
 import io.legado.app.help.http.okHttpClient
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -151,10 +153,14 @@ class AiBalanceRepository : AiBalanceGateway {
     }
 }
 
-private fun HttpUrl.hasUserInfo(): Boolean = username.isNotEmpty() || password.isNotEmpty()
-
 private fun HttpUrl.sameOriginAs(other: HttpUrl): Boolean =
     scheme == other.scheme && host == other.host && port == other.port
+
+private fun JsonObject.arrayOrNull(key: String): com.google.gson.JsonArray? =
+    get(key)?.takeIf { it.isJsonArray }?.asJsonArray
+
+private fun JsonObject.objectOrNull(key: String): JsonObject? =
+    get(key)?.takeIf { it.isJsonObject }?.asJsonObject
 
 private fun JsonObject.boolOrNull(key: String): Boolean? =
     get(key)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean

@@ -7,6 +7,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -200,3 +201,6 @@ fun Request.Builder.postJson(json: String?) {
         post(requestBody)
     }
 }
+
+/** 请求 URL 不应内嵌用户名或密码，避免凭据随地址外泄。 */
+fun HttpUrl.hasUserInfo(): Boolean = username.isNotEmpty() || password.isNotEmpty()

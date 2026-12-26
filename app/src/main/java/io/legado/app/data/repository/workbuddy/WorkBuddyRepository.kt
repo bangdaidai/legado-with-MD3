@@ -11,7 +11,7 @@ import io.legado.app.domain.model.WorkBuddyModel
 import splitties.init.appCtx
 
 /** 平台侧 WorkBuddy 能力装配；凭据留在加密文件，当前选中账号 ID 单独保存。 */
-class WorkBuddyRepository(
+internal class WorkBuddyRepository(
     private val sessions: WorkBuddySessions = WorkBuddySessions(EncryptedWorkBuddyAccountStorage(appCtx)),
     private val onAccountsChanged: () -> Unit = {},
 ) : WorkBuddyGateway {

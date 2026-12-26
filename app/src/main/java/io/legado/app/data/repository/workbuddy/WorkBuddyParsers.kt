@@ -9,6 +9,7 @@ import io.legado.app.domain.model.WorkBuddyCredits
 import io.legado.app.domain.model.WorkBuddyException
 import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.WorkBuddyModel
+import io.legado.app.help.http.hasUserInfo
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -54,7 +55,7 @@ internal fun JsonObject.headerValue(key: String): String? =
     stringOrNull(key)?.takeIf { value -> value.all { it in '!'..'~' } }
 
 internal fun JsonObject.expiration(nowSeconds: Long): Long? =
-    longOrNull("expiresIn")?.takeIf { it in 1..315_360_000 }?.let { now + it }
+    longOrNull("expiresIn")?.takeIf { it in 1..315_360_000 }?.let { nowSeconds + it }
 
 internal fun JsonObject.workBuddyDomain(): String? = headerValue("domain")?.let { value ->
     val url = runCatching {

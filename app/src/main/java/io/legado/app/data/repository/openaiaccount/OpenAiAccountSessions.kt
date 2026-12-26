@@ -12,6 +12,7 @@ import io.legado.app.domain.model.OpenAiSubscriptionUsage
 import io.legado.app.domain.model.OpenAiTokens
 import io.legado.app.domain.model.OpenAiUsageWindow
 import io.legado.app.help.http.await
+import io.legado.app.help.http.hasUserInfo
 import io.legado.app.help.http.okHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -23,6 +24,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -133,8 +135,8 @@ internal class OpenAiAccountSessions(context: Context) {
             }
         }
 
-    suspend fun listModels(kind: OpenAiAccountKind): List<OpenAiSubscriptionModel> {
-        val token = accessToken(kind)
+    suspend fun listModels(kind: OpenAiAccountKind, clientId: String?): List<OpenAiSubscriptionModel> {
+        val token = accessToken(kind, clientId)
         val url = if (kind == OpenAiAccountKind.CODEX) {
             "$CODEX_API/models?client_version=0.171.0"
         } else "$CHATGPT_API/models"
@@ -146,8 +148,8 @@ internal class OpenAiAccountSessions(context: Context) {
         return parseChatGptModels(json)
     }
 
-    suspend fun queryUsage(kind: OpenAiAccountKind): OpenAiSubscriptionUsage {
-        val token = accessToken(kind)
+    suspend fun queryUsage(kind: OpenAiAccountKind, clientId: String?): OpenAiSubscriptionUsage {
+        val token = accessToken(kind, clientId)
         val json = getCodexJson("https://chatgpt.com/backend-api/wham/usage", token)
         return parseCodexUsage(json)
     }

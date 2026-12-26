@@ -2,7 +2,7 @@ package io.legado.app.feature.scheduledtasks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.legado.app.help.tasks.DailyTaskConfig
+import io.legado.app.help.tasks.DailyTaskPolicy
 import io.legado.app.help.tasks.ScheduledTaskCoordinator
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -89,7 +89,7 @@ class ScheduledTasksViewModel(
             }
             is ScheduledTasksIntent.SetRetryInterval -> coordinator.configure(intent.id) {
                 it.copy(retryIntervalMinutes = intent.minutes.coerceIn(
-                    DailyTaskConfig.MIN_RETRY_INTERVAL, DailyTaskConfig.MAX_RETRY_INTERVAL,
+                    DailyTaskPolicy.MIN_RETRY_INTERVAL, DailyTaskPolicy.MAX_RETRY_INTERVAL,
                 ))
             }
             is ScheduledTasksIntent.SetMaxRetries -> coordinator.configure(intent.id) {

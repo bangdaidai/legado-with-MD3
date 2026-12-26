@@ -11,11 +11,11 @@ import io.legado.app.domain.model.AiGenerateResponse
 import io.legado.app.domain.model.AiHttpException
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiProviderConfig
-import io.legado.app.domain.model.NoOpTrace
 import io.legado.app.domain.model.OpenAiAccountKind
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.newCallStrResponse
+import io.legado.app.help.http.postJson
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +33,7 @@ class OpenAiSubscriptionHandler(
 
     override suspend fun generate(
         request: AiGenerateRequest,
-        trace: AiCallTrace = NoOpTrace,
+        trace: AiCallTrace,
     ): Result<AiGenerateResponse> = withContext(Dispatchers.IO) {
         runCatching { generateInternal(request, trace) }
     }
@@ -41,12 +41,12 @@ class OpenAiSubscriptionHandler(
     override suspend fun stream(
         request: AiGenerateRequest,
         emitEvent: suspend (AiStreamEvent) -> Unit,
-        trace: AiCallTrace = NoOpTrace,
+        trace: AiCallTrace,
     ) = streamInternal(request, emitEvent, trace)
 
     override suspend fun fetchModels(
         provider: AiProviderConfig,
-        trace: AiCallTrace = NoOpTrace,
+        trace: AiCallTrace,
     ): Result<List<AiAvailableModel>> = withContext(Dispatchers.IO) {
         runCatching {
             gateway.listModels(kind).map {
@@ -104,7 +104,7 @@ class OpenAiSubscriptionHandler(
         }
         val root = runCatching { GSON.fromJson(raw, JsonObject::class.java) }.getOrNull()
             ?: throw Exception("OpenAI 订阅响应格式异常")
-        val text = root.getString("output_text") ?: extractResponsesText(root)
+        val text = root.stringOrNull("output_text") ?: extractResponsesText(root)
         val reasoning = root.extractResponsesReasoning()
         if (text.isNullOrBlank() && reasoning.isNullOrBlank()) {
             throw Exception("OpenAI 订阅返回空内容：${raw.take(300)}")
@@ -148,9 +148,9 @@ class OpenAiSubscriptionHandler(
             response.readSseData { data ->
                 val root = data.toJsonObject() ?: throw Exception("Invalid OpenAI subscription stream chunk")
                 root.extractApiErrorMessage()?.let { throw Exception(it) }
-                when (root.getString("type")) {
+                when (root.stringOrNull("type")) {
                     "response.output_text.delta", "response.refusal.delta" -> {
-                        root.getString("delta")?.takeIf { it.isNotEmpty() }?.let {
+                        root.stringOrNull("delta")?.takeIf { it.isNotEmpty() }?.let {
                             if (firstContent) {
                                 firstContent = false
                                 trace.markFirstToken()
@@ -159,20 +159,20 @@ class OpenAiSubscriptionHandler(
                         }
                     }
                     "response.reasoning_summary_text.delta", "response.reasoning_text.delta" -> {
-                        root.getString("delta")?.takeIf { it.isNotEmpty() }?.let {
+                        root.stringOrNull("delta")?.takeIf { it.isNotEmpty() }?.let {
                             emitEvent(AiStreamEvent.Reasoning(it))
                         }
                     }
                     "response.output_item.added", "response.output_item.done" -> {
                         root.get("item")?.asJsonObjectOrNull()?.let { item ->
-                            if (item.getString("type")?.contains("call") == true) {
+                            if (item.stringOrNull("type")?.contains("call") == true) {
                                 emitEvent(
                                     AiStreamEvent.ToolCallDelta(
-                                        id = item.getString("call_id") ?: item.getString("id"),
-                                        index = root.getString("output_index")?.toIntOrNull(),
-                                        name = item.getString("name"),
-                                        argumentsDelta = item.getString("arguments"),
-                                        rawType = item.getString("type").orEmpty(),
+                                        id = item.stringOrNull("call_id") ?: item.stringOrNull("id"),
+                                        index = root.stringOrNull("output_index")?.toIntOrNull(),
+                                        name = item.stringOrNull("name"),
+                                        argumentsDelta = item.stringOrNull("arguments"),
+                                        rawType = item.stringOrNull("type").orEmpty(),
                                     )
                                 )
                             }
@@ -215,10 +215,10 @@ class OpenAiSubscriptionHandler(
 
 private fun extractResponsesText(root: JsonObject): String? = buildString {
     root.arrayOrNull("output")?.filterIsInstance<JsonObject>()?.forEach { item ->
-        if (item.getString("type") != "message") return@forEach
+        if (item.stringOrNull("type") != "message") return@forEach
         item.arrayOrNull("content")?.filterIsInstance<JsonObject>()?.forEach { part ->
-            if (part.getString("type") in setOf("output_text", "refusal")) {
-                append(part.getString("text").orEmpty())
+            if (part.stringOrNull("type") in setOf("output_text", "refusal")) {
+                append(part.stringOrNull("text").orEmpty())
             }
         }
     }
@@ -226,14 +226,14 @@ private fun extractResponsesText(root: JsonObject): String? = buildString {
 
 private fun JsonObject.extractResponsesReasoning(): String? = buildString {
     arrayOrNull("output")?.filterIsInstance<JsonObject>()?.forEach { item ->
-        if (item.getString("type") != "reasoning") return@forEach
+        if (item.stringOrNull("type") != "reasoning") return@forEach
         item.arrayOrNull("summary")?.filterIsInstance<JsonObject>()?.forEach { part ->
-            append(part.getString("text").orEmpty())
+            append(part.stringOrNull("text").orEmpty())
         }
     }
 }.takeIf { it.isNotEmpty() }
 
-private fun JsonObject.getString(key: String): String? =
+private fun JsonObject.stringOrNull(key: String): String? =
     get(key)?.takeIf { it.isJsonPrimitive }?.asString
 
 private fun JsonObject.arrayOrNull(key: String) =

@@ -9,7 +9,7 @@ import io.legado.app.domain.model.OpenAiSubscriptionUsage
 import splitties.init.appCtx
 
 /** ChatGPT / Codex 订阅账号能力装配；令牌留在加密文件，仅选中 clientId 单独保存。 */
-class OpenAiAccountRepository(
+internal class OpenAiAccountRepository(
     private val sessions: OpenAiAccountSessions = OpenAiAccountSessions(appCtx),
     private val onAccountsChanged: () -> Unit = {},
 ) : OpenAiAccountGateway {
@@ -53,10 +53,10 @@ class OpenAiAccountRepository(
         sessions.refreshToken(kind, clientId ?: selectedClientId(kind), currentToken)
 
     override suspend fun listModels(kind: OpenAiAccountKind): List<OpenAiSubscriptionModel> =
-        sessions.listModels(kind)
+        sessions.listModels(kind, selectedClientId(kind))
 
     override suspend fun queryUsage(kind: OpenAiAccountKind): OpenAiSubscriptionUsage =
-        sessions.queryUsage(kind)
+        sessions.queryUsage(kind, selectedClientId(kind))
 
     private fun key(kind: OpenAiAccountKind) = "selected_${kind.name.lowercase()}"
 }

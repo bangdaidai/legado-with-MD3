@@ -11,6 +11,7 @@ import io.legado.app.domain.model.AiBalanceResult
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiProviderCatalog
 import io.legado.app.domain.model.AiProviderDraft
+import io.legado.app.domain.model.OpenAiAccount
 import io.legado.app.domain.model.OpenAiAccountKind
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableSharedFlow

@@ -11,6 +11,7 @@ import io.legado.app.domain.model.WorkBuddyException
 import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.WorkBuddyModel
 import io.legado.app.help.http.await
+import io.legado.app.help.http.hasUserInfo
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers.IO

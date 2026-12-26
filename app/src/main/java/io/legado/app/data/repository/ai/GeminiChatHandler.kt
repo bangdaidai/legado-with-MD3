@@ -11,10 +11,11 @@ import io.legado.app.domain.model.AiMessage
 import io.legado.app.domain.model.AiMessageRole
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiProviderConfig
-import io.legado.app.domain.model.NoOpTrace
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.newCallStrResponse
+import io.legado.app.help.http.okHttpClient
+import io.legado.app.help.http.postJson
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,7 +27,7 @@ class GeminiChatHandler : AiProtocolHandler {
 
     override suspend fun generate(
         request: AiGenerateRequest,
-        trace: AiCallTrace = NoOpTrace,
+        trace: AiCallTrace,
     ): Result<AiGenerateResponse> = withContext(Dispatchers.IO) {
         runCatching { generateInternal(request, trace) }
     }
@@ -34,12 +35,12 @@ class GeminiChatHandler : AiProtocolHandler {
     override suspend fun stream(
         request: AiGenerateRequest,
         emitEvent: suspend (AiStreamEvent) -> Unit,
-        trace: AiCallTrace = NoOpTrace,
+        trace: AiCallTrace,
     ) = streamInternal(request, emitEvent, trace)
 
     override suspend fun fetchModels(
         provider: AiProviderConfig,
-        trace: AiCallTrace = NoOpTrace,
+        trace: AiCallTrace,
     ): Result<List<AiAvailableModel>> = withContext(Dispatchers.IO) {
         runCatching { fetchModelsInternal(provider) }
     }
@@ -69,7 +70,7 @@ class GeminiChatHandler : AiProtocolHandler {
         val root = runCatching { GSON.fromJson(raw, JsonObject::class.java) }.getOrNull()
             ?: throw Exception("Gemini 响应格式异常")
         val candidate = root.arrayOrNull("candidates")?.firstOrNull { it.isJsonObject }?.asJsonObject
-        val parts = candidate?.objectOrNull("content")?.arrayOrNull("parts").orEmpty()
+        val parts = candidate?.objectOrNull("content")?.arrayOrNull("parts")?.toList().orEmpty()
         val text = parts.mapNotNull { it.asObjectOrNull()?.field("text")?.asString }
             .filter { !it.isBlank() }
             .joinToString("")
@@ -118,7 +119,7 @@ class GeminiChatHandler : AiProtocolHandler {
                     throw Exception(error.field("message")?.asString ?: "Gemini 流式错误")
                 }
                 val candidate = root.arrayOrNull("candidates")?.firstOrNull { it.isJsonObject }?.asJsonObject
-                val parts = candidate?.objectOrNull("content")?.arrayOrNull("parts").orEmpty()
+                val parts = candidate?.objectOrNull("content")?.arrayOrNull("parts")?.toList().orEmpty()
                 parts.forEach { part ->
                     val obj = part.asObjectOrNull() ?: return@forEach
                     val text = obj.field("text")?.asString ?: return@forEach
