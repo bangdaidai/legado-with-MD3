@@ -38,7 +38,6 @@ import io.legado.app.domain.model.readaloud.SpeechAttributionStrictness
 import io.legado.app.domain.model.settings.ReadAloudContentSplitMode
 import io.legado.app.feature.readaloud.battery.ReadAloudBatteryOptimizationRoute
 import io.legado.app.feature.readaloud.overlay.ReadAloudOverlayPermissionRoute
-import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookUiState
 import io.legado.app.ui.book.readaloud.config.ReadAloudConfigIntent
 import io.legado.app.ui.book.readaloud.player.ReadAloudPlayerIntent
@@ -239,7 +238,7 @@ fun ReadAloudConfigContent(
                         enabled = playerState.supportsLoudnessBalance,
                         checked = playerState.supportsLoudnessBalance && state.readAloudLoudnessBalance,
                         onCheckedChange = {
-                            onIntent(ReadBookIntent.SetReadAloudLoudnessBalance(it))
+                            onIntent(ReadAloudConfigIntent.SetLoudnessBalance(it))
                         },
                     )
                     TinyClickableSettingItem(

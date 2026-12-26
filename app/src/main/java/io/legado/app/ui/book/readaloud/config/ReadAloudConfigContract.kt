@@ -26,6 +26,7 @@ sealed interface ReadAloudConfigIntent {
     data class AndroidMediaControl(val value: Boolean) : ReadAloudConfigIntent
     data class SystemMediaCompat(val value: Boolean) : ReadAloudConfigIntent
     data class StreamAudio(val value: Boolean) : ReadAloudConfigIntent
+    data class SetLoudnessBalance(val value: Boolean) : ReadAloudConfigIntent
     data object ResetCapsulePosition : ReadAloudConfigIntent
 
     // --- 引擎与音色页签 ---

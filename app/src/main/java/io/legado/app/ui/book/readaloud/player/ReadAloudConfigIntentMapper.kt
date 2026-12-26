@@ -62,6 +62,9 @@ internal fun ReadAloudPlayerViewModel.applyReadAloudConfigIntent(intent: ReadAlo
         is ReadAloudConfigIntent.StreamAudio ->
             onConfigIntent(ReadAloudConfigOption.StreamAudio, selected = intent.value)
 
+        is ReadAloudConfigIntent.SetLoudnessBalance ->
+            onConfigIntent(ReadAloudConfigOption.LoudnessBalance, selected = intent.value)
+
         is ReadAloudConfigIntent.SetSpeechAnalysisMode ->
             onConfigIntent(ReadAloudConfigOption.SpeechAnalysisMode, value = intent.value)
 
