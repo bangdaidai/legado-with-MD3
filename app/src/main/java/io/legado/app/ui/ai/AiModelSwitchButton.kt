@@ -30,6 +30,8 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
+import io.legado.app.ui.widget.components.modalBottomSheet.SheetAction
+import io.legado.app.ui.widget.components.modalBottomSheet.SheetMenuAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -63,6 +65,44 @@ fun AiModelSwitchButton(
         onDismissRequest = viewModel::dismissPicker,
         onSelected = onSelected,
         viewModel = viewModel,
+    )
+}
+
+/**
+ * 面板头部下拉形态的模型切换：把模型列表收敛成 [SheetAction] 的菜单项。
+ *
+ * 面板头部两侧的槽位只接受声明式 [SheetAction]，放不下「按钮 + 独立弹层」的组合，
+ * 因此这里把模型列表直接映射成按钮的 [SheetAction.menu]，点按钮即展开各引擎的原生菜单；
+ * 选中后仍走「切换模型并落库 → 回调重跑任务」的原路径。
+ */
+@Composable
+fun AiModelSwitchSheetAction(
+    enabled: Boolean = true,
+    /** 选中新模型并落库成功后回调，调用方通常用它自动重试当前任务 */
+    onSelected: (() -> Unit)? = null,
+    viewModel: AiModelSwitchViewModel = koinViewModel(),
+): SheetAction {
+    val models by viewModel.uiState.collectAsStateWithLifecycle()
+    val title = stringResource(R.string.ai_select_model)
+    val currentName = models.firstOrNull { it.isSelected }?.modelName
+    return SheetAction(
+        icon = Icons.Default.AutoAwesome,
+        // 按钮只有图标：把当前模型并进描述，既作无障碍名称也作菜单标题
+        contentDescription = currentName?.let { "$title · $it" } ?: title,
+        // 没有可用模型时按钮置灰，避免点开一个空菜单
+        enabled = enabled && models.isNotEmpty(),
+        menu = models.map { model ->
+            SheetMenuAction(
+                id = model.modelProfileId,
+                label = if (model.providerName.isBlank()) {
+                    model.modelName
+                } else {
+                    "${model.modelName} · ${model.providerName}"
+                },
+                checked = model.isSelected,
+                onClick = { viewModel.select(model.modelProfileId) { onSelected?.invoke() } },
+            )
+        }.toImmutableList(),
     )
 }
 

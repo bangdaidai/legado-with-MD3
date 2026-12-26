@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.SheetAction
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 /** Shared shell for AI task results that need loading, error, and user confirmation content. */
 @Composable
@@ -20,6 +22,8 @@ fun AiTaskResultSheet(
     onDismissRequest: () -> Unit,
     startSheetAction: SheetAction? = null,
     endSheetAction: SheetAction? = null,
+    startSheetActions: ImmutableList<SheetAction> = persistentListOf(),
+    endSheetActions: ImmutableList<SheetAction> = persistentListOf(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AppModalBottomSheet(
@@ -28,6 +32,8 @@ fun AiTaskResultSheet(
         title = title,
         startSheetAction = startSheetAction,
         endSheetAction = endSheetAction,
+        startSheetActions = startSheetActions,
+        endSheetActions = endSheetActions,
         content = {
             Column(
                 modifier = Modifier

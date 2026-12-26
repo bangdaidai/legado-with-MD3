@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -50,12 +51,13 @@ import coil3.compose.AsyncImage
 import io.legado.app.R
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.domain.model.AiReasoningLevel
-import io.legado.app.ui.ai.AiModelSwitchButton
-import io.legado.app.ui.ai.AiReasoningLevelSection
+import io.legado.app.ui.ai.AiModelSwitchSheetAction
 import io.legado.app.ui.ai.AiTaskResultSheet
+import io.legado.app.ui.ai.label
 import io.legado.app.ui.ai.chat.AiThinkingStepsCard
 import io.legado.app.ui.widget.components.modalBottomSheet.MarkdownSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.SheetAction
+import io.legado.app.ui.widget.components.modalBottomSheet.SheetMenuAction
 import io.legado.app.ui.ai.chat.ReasoningCard
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
@@ -77,6 +79,8 @@ import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.utils.toastOnUi
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -232,45 +236,61 @@ private fun CharacterIdentifySheet(
     visible: Boolean,
     onIntent: (CharacterListIntent) -> Unit,
 ) {
+    val loading = sheet?.loading == true
+    val reasoningLevel = sheet?.reasoningLevel ?: AiReasoningLevel.AUTO
+    val reasoningLabels = AiReasoningLevel.entries.map { it.label() }
+    val reasoningTitle = stringResource(R.string.ai_thinking_mode)
+    // 模型下拉需要它自己的迷你 ViewModel，先拿到声明式操作再拼头部
+    val modelAction = AiModelSwitchSheetAction(
+        enabled = sheet != null && !loading,
+        // 选完模型自动重试，保留 fork 的“换模型即重跑”能力
+        onSelected = { onIntent(CharacterListIntent.RunAiIdentify) },
+    )
+    val endActions = buildList {
+        add(modelAction)
+        if (sheet != null && sheet.candidates.isNotEmpty()) {
+            add(
+                SheetAction(
+                    onClick = { onIntent(CharacterListIntent.SaveAiCandidates) },
+                    contentDescription = stringResource(R.string.ai_identify_characters_save),
+                    icon = Icons.Default.Save,
+                    enabled = !loading,
+                )
+            )
+        }
+    }.toImmutableList()
     AiTaskResultSheet(
         show = visible && sheet != null,
         onDismissRequest = { onIntent(CharacterListIntent.DismissAiIdentify) },
         title = stringResource(R.string.ai_identify_characters),
-        startSheetAction = if (sheet != null) SheetAction(
-            onClick = { onIntent(CharacterListIntent.RunAiIdentify) },
-            icon = Icons.Default.Refresh,
-            contentDescription = stringResource(R.string.retry),
-            enabled = !sheet.loading,
-        ) else null,
-        endSheetAction = if (sheet != null && sheet.candidates.isNotEmpty()) SheetAction(
-            onClick = { onIntent(CharacterListIntent.SaveAiCandidates) },
-            contentDescription = stringResource(R.string.ai_identify_characters_save),
-            icon = Icons.Default.Save,
-            enabled = !sheet.loading,
-        ) else null,
+        // 两个 AI 参数入口收进面板头部：左上是思考档位、右上是模型，都是图标 + 下拉菜单，
+        // 正文只保留任务结果，避免每次识别都要先划过两块选择器。
+        startSheetActions = persistentListOf(
+            SheetAction(
+                onClick = { onIntent(CharacterListIntent.RunAiIdentify) },
+                icon = Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.retry),
+                enabled = !loading,
+            ),
+            SheetAction(
+                icon = Icons.Default.Lightbulb,
+                contentDescription = "$reasoningTitle · ${reasoningLabels[reasoningLevel.ordinal]}",
+                selected = reasoningLevel != AiReasoningLevel.OFF,
+                enabled = sheet != null && !loading,
+                menu = AiReasoningLevel.entries.mapIndexed { index, level ->
+                    SheetMenuAction(
+                        id = level.name,
+                        label = reasoningLabels[index],
+                        checked = level == reasoningLevel,
+                        onClick = {
+                            onIntent(CharacterListIntent.SetAiIdentifyReasoningLevel(level))
+                        },
+                    )
+                }.toImmutableList(),
+            ),
+        ),
+        endSheetActions = endActions,
     ) {
-        // 思考档位原本是头部按钮点开的二级面板，头部槽位只表达单颗按钮，改为正文内选择。
-        AiReasoningLevelSection(
-            level = sheet?.reasoningLevel ?: AiReasoningLevel.AUTO,
-            enabled = sheet != null && !sheet.loading,
-            onLevelChange = { onIntent(CharacterListIntent.SetAiIdentifyReasoningLevel(it)) },
-        )
-        // 模型切换从头部按钮移入正文，保留“选完模型自动重试”的 fork 能力。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AppText(
-                text = stringResource(R.string.ai_select_model),
-                modifier = Modifier.weight(1f),
-                style = LegadoTheme.typography.bodyMedium,
-            )
-            AiModelSwitchButton(
-                enabled = sheet != null && !sheet.loading,
-                onSelected = { onIntent(CharacterListIntent.RunAiIdentify) },
-            )
-        }
         when {
             sheet == null -> Unit
             sheet.loading -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
