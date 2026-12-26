@@ -2211,11 +2211,66 @@ class ReadBookController(
                 return true
             }
 
+            R.id.menu_share_card -> {
+                // 直接用选区造的临时 Bookmark（不落库）出分享卡片，跳过“先存笔记”这一步
+                composeSelectionBookmark()?.let {
+                    viewModel.onIntent(ReadBookIntent.GenerateShareCardFromSelection(it))
+                } ?: activity.toastOnUi(R.string.create_bookmark_error)
+                return true
+            }
+
+            R.id.menu_ai_character -> {
+                viewModel.onIntent(ReadBookIntent.OpenCharacterQuery(selectedText.trim()))
+                return true
+            }
+
+            R.id.menu_set_protagonist -> {
+                setProtagonistBySelection(selectedText)
+                return true
+            }
+
             R.id.menu_insert_bgm_before -> return openBgmSceneAtSelection(before = true)
 
             R.id.menu_insert_bgm_after -> return openBgmSceneAtSelection(before = false)
         }
         return false
+    }
+
+    /**
+     * 把选区文本当作角色名写入本书角色表并标记为主角。
+     * 角色表变动后必须让跟随主角的高亮正则缓存失效并重排正文。
+     */
+    private fun setProtagonistBySelection(name: String) {
+        val book = ReadBook.book ?: return
+        activity.lifecycleScope.launch(IO) {
+            val dao = appDb.bookKnowledgeDao
+            val existing = dao.getCharacterProfile(book.bookUrl, name)
+                ?: dao.getCharacterByNameIncludeDeleted(book.bookUrl, name)
+            if (existing != null) {
+                dao.upsertCharacterProfile(
+                    existing.copy(
+                        status = io.legado.app.data.entities.BookCharacterProfile.STATUS_ACTIVE,
+                        isProtagonist = true,
+                    )
+                )
+            } else {
+                dao.upsertCharacterProfile(
+                    io.legado.app.data.entities.BookCharacterProfile(
+                        id = java.util.UUID.randomUUID().toString(),
+                        bookUrl = book.bookUrl,
+                        name = name,
+                        isProtagonist = true,
+                    )
+                )
+            }
+            withContext(Main) {
+                HighlightProtagonistPatterns.invalidate()
+                if (viewModel.isInitFinish) {
+                    ReadBook.loadContent(resetPageOffset = false)
+                }
+                activity.toastOnUi("已将「$name」设为主角")
+            }
+        }
     }
 
     /**
@@ -2270,16 +2325,24 @@ class ReadBookController(
             val items = mutableListOf<ActionMenuItem>()
             items.add(ActionMenuItem(R.id.menu_copy, activity.getString(android.R.string.copy)))
             items.add(ActionMenuItem(R.id.menu_share_str, activity.getString(R.string.share)))
+            items.add(ActionMenuItem(R.id.menu_share_card, activity.getString(R.string.share_card)))
             items.add(ActionMenuItem(R.id.menu_browser, activity.getString(R.string.browser)))
             items.add(ActionMenuItem(R.id.menu_aloud, activity.getString(R.string.read_aloud)))
             items.add(ActionMenuItem(R.id.menu_bookmark, activity.getString(R.string.bookmark)))
             items.add(ActionMenuItem(R.id.menu_mark, activity.getString(R.string.menu_mark)))
             items.add(ActionMenuItem(R.id.menu_dict, activity.getString(R.string.dict)))
+            items.add(
+                ActionMenuItem(
+                    R.id.menu_ai_character,
+                    activity.getString(R.string.character_query),
+                )
+            )
             items.add(ActionMenuItem(R.id.menu_replace, activity.getString(R.string.replace)))
             items.add(ActionMenuItem(R.id.menu_edit, activity.getString(R.string.edit)))
             items.add(ActionMenuItem(R.id.menu_ai_clean, activity.getString(R.string.ai_text_clean)))
             items.add(ActionMenuItem(R.id.menu_ai_rewrite, activity.getString(R.string.ai_text_rewrite)))
             items.add(ActionMenuItem(R.id.menu_search_content, activity.getString(R.string.search_content)))
+            items.add(ActionMenuItem(R.id.menu_set_protagonist, "主角"))
             items.add(
                 ActionMenuItem(
                     R.id.menu_insert_bgm_before,
@@ -3445,16 +3508,19 @@ data class ActionMenuItem(
             when (id) {
                 R.id.menu_copy -> "menu_copy"
                 R.id.menu_share_str -> "menu_share_str"
+                R.id.menu_share_card -> "menu_share_card"
                 R.id.menu_browser -> "menu_browser"
                 R.id.menu_aloud -> "menu_aloud"
                 R.id.menu_bookmark -> "menu_bookmark"
                 R.id.menu_mark -> "menu_mark"
                 R.id.menu_dict -> "menu_dict"
+                R.id.menu_ai_character -> "menu_ai_character"
                 R.id.menu_replace -> "menu_replace"
                 R.id.menu_edit -> "menu_edit"
                 R.id.menu_ai_clean -> "menu_ai_clean"
                 R.id.menu_ai_rewrite -> "menu_ai_rewrite"
                 R.id.menu_search_content -> "menu_search_content"
+                R.id.menu_set_protagonist -> "menu_set_protagonist"
                 R.id.menu_insert_bgm_before -> "menu_insert_bgm_before"
                 R.id.menu_insert_bgm_after -> "menu_insert_bgm_after"
                 else -> id.toString()
