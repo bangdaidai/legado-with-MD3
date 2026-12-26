@@ -221,9 +221,10 @@ fun VoiceCardItem(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // 第一行：名字 + 紧跟的性别/语言/风格小图标；名字 weight(fill=false)，
-                // 短名不满宽、图标贴上去，长名收缩省略不挤图标
+                // 第一行：名字 + 紧跟的语言/分类/风格小图标，整体横向可滑；
+                // 名字按完整宽度排在前面，后面的标签往左滑查看，避免标签把名字挤出可见区
                 Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -232,8 +233,7 @@ fun VoiceCardItem(
                         style = LegadoTheme.typography.titleSmallEmphasized,
                         color = LegadoTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        overflow = TextOverflow.Clip,
                     )
                     tags?.invoke()
                 }
