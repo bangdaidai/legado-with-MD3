@@ -17,6 +17,9 @@ concurrency:
 
 jobs:
   build:
+    # 文档站部署仅在上游仓库启用；fork 未开启 GitHub Pages 时跳过，避免每次改 docs 都失败。
+    # 需要部署时：仓库 Settings -> Pages 选择 GitHub Actions，并添加仓库变量 PAGES_ENABLED=true。
+    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
