@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fish_voice_group_all">All</string>
+    <string name="fish_voice_group_boy">Boy</string>
+    <string name="fish_voice_group_girl">Girl</string>
+    <string name="fish_voice_group_teen_male">Teen male</string>
+    <string name="fish_voice_group_teen_female">Teen female</string>
+    <string name="fish_voice_group_young_male">Young male</string>
+    <string name="fish_voice_group_young_female">Young female</string>
+    <string name="fish_voice_group_middle_male">Middle-aged male</string>
+    <string name="fish_voice_group_middle_female">Middle-aged female</string>
+    <string name="fish_voice_group_older_male">Older male</string>
+    <string name="fish_voice_group_older_female">Older female</string>
+    <string name="fish_voice_group_narrator_male">Narrator male</string>
+    <string name="fish_voice_group_narrator_female">Narrator female</string>
+    <string name="fish_voice_group_other_male">Other male</string>
+    <string name="fish_voice_group_other_female">Other female</string>
+    <string name="fish_voice_group_system">System</string>
+    <string name="fish_voice_group_unspecified">Unspecified</string>
+    <string name="fish_voice_offline_catalog">Offline voice catalog · no API key needed to browse</string>
+    <string name="fish_voice_sample">Sample: %1$s</string>
+</resources>

@@ -626,16 +626,7 @@ class CloudTtsViewModel(
                 } else if (sessionEditor.engineType == ReadAloudVoice.ENGINE_CLOUD) {
                     val engine = engines.firstOrNull { it.id == sessionEditor.engineId }
                         ?: error(application.getString(R.string.cloud_tts_engine_missing))
-                    synthesizer.fetchVoices(engine).map { voice ->
-                        CloudTtsDiscoveredVoiceUi(
-                            voice.id,
-                            listOf(voice.displayName, voice.locale, voice.gender)
-                                .filter(String::isNotBlank).joinToString(" · "),
-                            voice.locale,
-                            voice.styles.toImmutableList(),
-                            voice.roles.toImmutableList(),
-                        )
-                    }
+                    synthesizer.fetchVoices(engine).map(::toDiscoveredVoiceUi)
                 } else {
                     // 脚本/jsLib 定义了 voices() 的引擎，音色由目录同步进音色表；
                     // 展示字段从 traitsJson 还原（裸名/语言/性别/标签），不依赖 displayName
@@ -858,16 +849,8 @@ class CloudTtsViewModel(
                 else it
             }
             try {
-                val results = synthesizer.searchVoices(engine, trimmedQuery).map { voice ->
-                    CloudTtsDiscoveredVoiceUi(
-                        voice.id,
-                        listOf(voice.displayName, voice.locale, voice.gender)
-                            .filter(String::isNotBlank).joinToString(" · "),
-                        voice.locale,
-                        voice.styles.toImmutableList(),
-                        voice.roles.toImmutableList(),
-                    )
-                }
+                val results = synthesizer.searchVoices(engine, trimmedQuery)
+                    .map(::toDiscoveredVoiceUi)
                 if (!isCurrentCatalogRequest(sessionEditor, generation)) return@launch
                 _uiState.update { state ->
                     val keptSelected = state.discoveredVoices.filter {
@@ -1633,6 +1616,19 @@ class CloudTtsViewModel(
             tags = (VoiceLabelStore.tagsOf(label) + declared.tags).distinct(),
         )
     }
+
+    private fun toDiscoveredVoiceUi(voice: CloudTtsVoiceDescriptor): CloudTtsDiscoveredVoiceUi =
+        CloudTtsDiscoveredVoiceUi(
+            id = voice.id,
+            label = listOf(voice.displayName, voice.locale, genderLabel(voice.gender) ?: voice.gender)
+                .filter(String::isNotBlank).joinToString(" · "),
+            locale = voice.locale,
+            styles = voice.styles.toImmutableList(),
+            roles = voice.roles.toImmutableList(),
+            categoryKey = voice.categoryKey,
+            gender = voice.gender,
+            sampleText = voice.sampleText,
+        )
 
     private fun genderLabel(gender: String): String? = when (gender) {
         ReadAloudVoiceTraits.GENDER_MALE -> application.getString(R.string.voice_gender_male)

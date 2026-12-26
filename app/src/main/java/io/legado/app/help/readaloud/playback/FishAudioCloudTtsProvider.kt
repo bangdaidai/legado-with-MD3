@@ -24,7 +24,17 @@ internal class FishAudioCloudTtsProvider(
     override val type = CloudTtsProviderType.FishAudio
 
     override fun fetchVoices(engine: CloudTtsEngine): List<CloudTtsVoiceDescriptor> {
-        require(engine.apiKey.isNotBlank()) { "Fish Audio API Key 不能为空" }
+        // 离线音色目录不依赖 API Key；仅在已配置密钥时补充账户自有与热门音色。
+        val catalog = FishAudioVoiceCatalog.descriptors().map { it.withProviderDefaults() }
+        val defaultVoice = CloudTtsVoiceDescriptor(
+            id = DEFAULT_VOICE_ID,
+            displayName = "Fish Audio 默认音色",
+            styles = COMMON_STYLES,
+            supportedModels = SUPPORTED_MODELS,
+            sampleRate = DEFAULT_SAMPLE_RATE,
+        )
+        if (engine.apiKey.isBlank()) return catalog + defaultVoice
+
         val baseUrl = endpoint(engine)
         val customEntries = BreezeCloudTtsOptions.parseCustomVoices(engine.optionsJson)
         val selfVoices = fetchModelPages(
@@ -60,22 +70,20 @@ internal class FishAudioCloudTtsProvider(
             }
         }
 
-        val defaultVoice = CloudTtsVoiceDescriptor(
-            id = DEFAULT_VOICE_ID,
-            displayName = "Fish Audio 默认音色",
-            styles = COMMON_STYLES,
-            supportedModels = SUPPORTED_MODELS,
-            sampleRate = DEFAULT_SAMPLE_RATE,
-        )
-
-        return (resolvedCustom + selfVoices + popularVoices + defaultVoice)
+        return (catalog + resolvedCustom + selfVoices + popularVoices + defaultVoice)
             .distinctBy(CloudTtsVoiceDescriptor::id)
     }
+
+    private fun CloudTtsVoiceDescriptor.withProviderDefaults(): CloudTtsVoiceDescriptor =
+        if (supportedModels.isNotEmpty() && sampleRate != null) this
+        else copy(supportedModels = SUPPORTED_MODELS, sampleRate = DEFAULT_SAMPLE_RATE)
 
     override fun searchVoices(engine: CloudTtsEngine, query: String): List<CloudTtsVoiceDescriptor> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return fetchVoices(engine)
-        require(engine.apiKey.isNotBlank()) { "Fish Audio API Key 不能为空" }
+        val localMatches = FishAudioVoiceCatalog.search(trimmed).map { it.withProviderDefaults() }
+        if (engine.apiKey.isBlank()) return localMatches
+
         val baseUrl = endpoint(engine)
         val manualEntries = BreezeCloudTtsOptions.parseVoiceEntriesText(trimmed)
         val directIds = manualEntries.filter { looksLikeModelId(it.id) }
@@ -107,7 +115,7 @@ internal class FishAudioCloudTtsProvider(
                 )
             }
         }
-        return (directMatches + searched).distinctBy(CloudTtsVoiceDescriptor::id)
+        return (localMatches + directMatches + searched).distinctBy(CloudTtsVoiceDescriptor::id)
     }
 
     override fun resolveCustomVoices(
@@ -283,7 +291,10 @@ internal class FishAudioCloudTtsProvider(
                     "[$tag]"
                 }
             }
-        return if (formattedTags.isEmpty()) text else "$formattedTags $text"
+        // 正文里的方括号和尖括号是小说内容，避免被 Fish Audio 当成演绎提示或语音标签。
+        val safeText = text.replace("[", "［").replace("]", "］")
+            .replace("<", "＜").replace(">", "＞")
+        return if (formattedTags.isEmpty()) safeText else "$formattedTags $safeText"
     }
 
     private fun normalizeExpressionTag(raw: String): String? {

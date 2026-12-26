@@ -1678,18 +1678,33 @@ private fun TtsVoicePresetEditorContent(
     onIntent: (CloudTtsIntent) -> Unit,
 ) {
     var voiceQuery by remember(editor.engineType, editor.engineId) { mutableStateOf("") }
+    var selectedCategory by remember(editor.engineType, editor.engineId) { mutableStateOf<String?>(null) }
     var manualVoiceIdVisible by remember(editor.engineId) { mutableStateOf(false) }
     val selectedVoice = state.discoveredVoices.firstOrNull { it.id == editor.voiceId }
     val selectedEngine = state.availableEngines.firstOrNull {
         it.engineType == editor.engineType && it.engineId == editor.engineId
     }
+    val groupedCatalog = state.discoveredVoices.any { it.categoryKey.isNotBlank() }
+    val categories = remember(state.discoveredVoices) {
+        io.legado.app.domain.model.readaloud.FishAudioVoiceCategory.entries
+            .map { it.key }
+            .filter { key -> state.discoveredVoices.any { it.categoryKey == key } }
+    }
     val remoteSearchMatches = state.remoteSearchQuery == voiceQuery.trim() && voiceQuery.isNotBlank()
-    val filteredVoices = if (remoteSearchMatches) state.discoveredVoices else {
+    val matchedVoices = if (remoteSearchMatches) state.discoveredVoices else {
         state.discoveredVoices.filter { voice ->
             voiceQuery.isBlank() || voice.label.contains(voiceQuery, ignoreCase = true) ||
-                voice.id.contains(voiceQuery, ignoreCase = true)
+                voice.id.contains(voiceQuery, ignoreCase = true) ||
+                voice.sampleText.contains(voiceQuery, ignoreCase = true) ||
+                voice.tags.any { it.contains(voiceQuery, ignoreCase = true) }
         }
     }
+    // 当前选中项排在分组/筛选结果最前，方便重新定位已选发音人。
+    val filteredVoices = matchedVoices.filter { selectedCategory == null || it.categoryKey == selectedCategory }
+        .let { rows ->
+            val current = rows.filter { it.id == editor.voiceId }
+            if (current.isEmpty()) rows else current + rows.filterNot { it.id == editor.voiceId }
+        }
     fun update(value: TtsVoicePresetEditorUi) = onIntent(CloudTtsIntent.UpdateVoiceEditor(value))
 
     LazyColumn(
@@ -1722,6 +1737,32 @@ private fun TtsVoicePresetEditorContent(
                                 ),
                             )
                         }
+                        if (groupedCatalog) {
+                            AppText(
+                                stringResource(R.string.fish_voice_offline_catalog),
+                                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                MediumTonalButton(
+                                    onClick = { selectedCategory = null },
+                                    selected = selectedCategory == null,
+                                    text = stringResource(R.string.fish_voice_group_all),
+                                )
+                                categories.forEach { key ->
+                                    MediumTonalButton(
+                                        onClick = { selectedCategory = key },
+                                        selected = selectedCategory == key,
+                                        text = stringResource(fishVoiceCategoryLabel(key)),
+                                    )
+                                }
+                            }
+                        }
                     }
                     if (state.discovering) {
                         AppText(stringResource(R.string.cloud_tts_loading_voices), Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
@@ -1746,6 +1787,13 @@ private fun TtsVoicePresetEditorContent(
                                     voice.locale.takeIf(String::isNotBlank)?.let {
                                         VoiceTraitTag(
                                             text = it.take(6),
+                                            container = LegadoTheme.colorScheme.tertiaryContainer,
+                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                    }
+                                    voice.categoryKey.takeIf(String::isNotBlank)?.let {
+                                        VoiceTraitTag(
+                                            text = stringResource(fishVoiceCategoryLabel(it)),
                                             container = LegadoTheme.colorScheme.tertiaryContainer,
                                             content = LegadoTheme.colorScheme.onTertiaryContainer,
                                         )
@@ -2230,4 +2278,24 @@ private fun VoicePreviewTextDialog(
         dismissText = stringResource(R.string.cancel),
         onDismiss = onDismiss,
     )
+}
+
+@androidx.annotation.StringRes
+private fun fishVoiceCategoryLabel(key: String): Int = when (key) {
+    "boy" -> R.string.fish_voice_group_boy
+    "girl" -> R.string.fish_voice_group_girl
+    "teen_male" -> R.string.fish_voice_group_teen_male
+    "teen_female" -> R.string.fish_voice_group_teen_female
+    "young_male" -> R.string.fish_voice_group_young_male
+    "young_female" -> R.string.fish_voice_group_young_female
+    "middle_male" -> R.string.fish_voice_group_middle_male
+    "middle_female" -> R.string.fish_voice_group_middle_female
+    "older_male" -> R.string.fish_voice_group_older_male
+    "older_female" -> R.string.fish_voice_group_older_female
+    "narrator_male" -> R.string.fish_voice_group_narrator_male
+    "narrator_female" -> R.string.fish_voice_group_narrator_female
+    "other_male" -> R.string.fish_voice_group_other_male
+    "other_female" -> R.string.fish_voice_group_other_female
+    "system" -> R.string.fish_voice_group_system
+    else -> R.string.fish_voice_group_unspecified
 }

@@ -153,6 +153,10 @@ data class CloudTtsVoiceDescriptor(
     val roles: List<String> = emptyList(),
     val supportedModels: List<String> = emptyList(),
     val sampleRate: Int? = null,
+    /** 离线目录提供的选角元数据；仅 Fish Audio 内置目录填充。 */
+    val categoryKey: String = "",
+    val sampleText: String = "",
+    val roleHints: String = "",
 )
 
 data class CloudTtsSynthesisRequest(

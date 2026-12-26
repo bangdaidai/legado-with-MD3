@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fish_voice_group_all">全部</string>
+    <string name="fish_voice_group_boy">男童</string>
+    <string name="fish_voice_group_girl">女童</string>
+    <string name="fish_voice_group_teen_male">少年男声</string>
+    <string name="fish_voice_group_teen_female">少女女声</string>
+    <string name="fish_voice_group_young_male">青年男声</string>
+    <string name="fish_voice_group_young_female">青年女声</string>
+    <string name="fish_voice_group_middle_male">中年男声</string>
+    <string name="fish_voice_group_middle_female">中年女声</string>
+    <string name="fish_voice_group_older_male">老年男声</string>
+    <string name="fish_voice_group_older_female">老年女声</string>
+    <string name="fish_voice_group_narrator_male">男旁白</string>
+    <string name="fish_voice_group_narrator_female">女旁白</string>
+    <string name="fish_voice_group_other_male">其他男声</string>
+    <string name="fish_voice_group_other_female">其他女声</string>
+    <string name="fish_voice_group_system">系统</string>
+    <string name="fish_voice_group_unspecified">未指明性别</string>
+    <string name="fish_voice_offline_catalog">离线音色目录 · 浏览无需 API Key</string>
+    <string name="fish_voice_sample">试听文本：%1$s</string>
+</resources>

@@ -146,6 +146,10 @@ data class TtsManagedEngineItemUi(
     val styles: ImmutableList<String>,
     val roles: ImmutableList<String>,
     val tags: ImmutableList<String> = persistentListOf(),
+    /** 离线目录的声龄+性别分组键；空表示非目录音色。 */
+    val categoryKey: String = "",
+    val gender: String = "",
+    val sampleText: String = "",
 )
 
 @Stable
