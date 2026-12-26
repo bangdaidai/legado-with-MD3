@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
@@ -99,9 +100,12 @@ import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.card.SelectionItemCard
 import io.legado.app.ui.widget.components.card.SettingCard
+import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.list.TopFloatingStickyItem
+import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
+import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.SheetAction
 import io.legado.app.ui.widget.components.privacy.rememberPrivateLockedBookUrls
@@ -720,7 +724,7 @@ fun SearchScreen(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CompactDropdownSettingItem(
+            SearchSettingDropdownItem(
                 title = stringResource(R.string.layout_mode),
                 selectedValue = searchLayoutMode.toString(),
                 displayEntries = arrayOf(
@@ -852,14 +856,14 @@ fun SearchScreen(
 private fun qualityKey(book: SearchBook): String = "${book.origin}:${book.bookUrl}"
 
 /**
- * 搜索设置里的「内容质量检测 / 禁止弹窗」保持合并上游代码之前的行布局：
- * 卡片 + 56dp 最小行高 + 24dp 图标 + 12dp 图标间距 + 两行文本。
+ * 搜索设置弹窗保持合并上游代码之前的行布局：
+ * 卡片 + 56dp 最小行高 + 24dp 图标 + 12dp 图标间距 + 两行文本（无描述时行高 56dp）。
  * 共享的 SettingItem 已改为 M3 ListItem，行高与间距都变了，这里只在搜索设置内保留旧布局。
  */
 @Composable
 private fun SearchSettingRow(
     title: String,
-    description: String,
+    description: String? = null,
     imageVector: ImageVector? = null,
     enabled: Boolean = true,
     semanticRole: Role? = null,
@@ -876,7 +880,10 @@ private fun SearchSettingRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = if (description != null) 12.dp else 0.dp,
+                )
                 .semantics(mergeDescendants = true) {
                     semanticRole?.let { role = it }
                     semanticToggleState?.let {
@@ -905,17 +912,85 @@ private fun SearchSettingRow(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 AppText(text = title, style = LegadoTheme.typography.titleMedium)
-                AppText(
-                    text = description,
-                    style = LegadoTheme.typography.bodySmallEmphasized,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                )
+                description?.let {
+                    AppText(
+                        text = it,
+                        style = LegadoTheme.typography.bodySmallEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(8.dp))
             Box(contentAlignment = Alignment.Center) {
                 trailingContent()
             }
         }
+    }
+}
+
+@Composable
+private fun SearchSettingDropdownItem(
+    title: String,
+    selectedValue: String,
+    displayEntries: Array<String>,
+    entryValues: Array<String>,
+    imageVector: ImageVector? = null,
+    onValueChange: (String) -> Unit,
+) {
+    // Miuix 引擎的 WindowDropdownPreference 与旧版本一致，直接用现有组件。
+    if (LegadoTheme.composeEngine == ComposeEngine.Miuix) {
+        CompactDropdownSettingItem(
+            title = title,
+            selectedValue = selectedValue,
+            displayEntries = displayEntries,
+            entryValues = entryValues,
+            imageVector = imageVector,
+            onValueChange = onValueChange,
+        )
+    } else {
+        var showMenu by remember { mutableStateOf(false) }
+        val currentEntry =
+            displayEntries.getOrNull(entryValues.indexOf(selectedValue)) ?: selectedValue
+        SearchSettingRow(
+            title = title,
+            imageVector = imageVector,
+            onClick = { showMenu = true },
+            trailingContent = {
+                Box {
+                    TextCard(
+                        cornerRadius = 8.dp,
+                        horizontalPadding = 8.dp,
+                        verticalPadding = 4.dp,
+                        text = currentEntry,
+                        backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                    RoundDropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                    ) { dismiss ->
+                        displayEntries.forEachIndexed { index, display ->
+                            RoundDropdownMenuItem(
+                                text = display,
+                                onClick = {
+                                    onValueChange(entryValues[index])
+                                    dismiss()
+                                },
+                                trailingIcon = if (selectedValue == entryValues[index]) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else null,
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 
