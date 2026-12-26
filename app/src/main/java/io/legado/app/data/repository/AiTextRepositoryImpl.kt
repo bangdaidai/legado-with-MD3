@@ -7,9 +7,12 @@ import io.legado.app.data.repository.ai.AiProviderRegistry
 import io.legado.app.data.repository.ai.AnthropicHandler
 import io.legado.app.data.repository.ai.OpenAiChatHandler
 import io.legado.app.data.repository.ai.OpenAiResponsesHandler
+import io.legado.app.data.repository.ai.GeminiChatHandler
+import io.legado.app.data.repository.ai.OpenAiSubscriptionHandler
 import io.legado.app.data.repository.ai.WorkBuddyChatHandler
 import io.legado.app.domain.gateway.AiStreamEvent
 import io.legado.app.domain.gateway.AiTextGateway
+import io.legado.app.domain.gateway.OpenAiAccountGateway
 import io.legado.app.domain.gateway.WorkBuddyGateway
 import io.legado.app.domain.model.AiAvailableModel
 import io.legado.app.domain.model.AiCallTrace
@@ -18,6 +21,7 @@ import io.legado.app.domain.model.AiGenerateResponse
 import io.legado.app.domain.model.AiTaskType
 import io.legado.app.domain.model.aiTaskSceneLabel
 import io.legado.app.domain.model.AiProviderConfig
+import io.legado.app.domain.model.OpenAiAccountKind
 import io.legado.app.domain.model.RecordingTrace
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.data.repository.ai.AiLogEntry
@@ -38,6 +42,7 @@ import kotlinx.coroutines.withTimeout
 class AiTextRepositoryImpl(
     private val aiLogRepository: AiLogRepository,
     workBuddyGateway: WorkBuddyGateway,
+    openAiAccountGateway: OpenAiAccountGateway,
 ) : AiTextGateway {
 
     private val registry = AiProviderRegistry(
@@ -45,7 +50,10 @@ class AiTextRepositoryImpl(
             OpenAiChatHandler(),
             OpenAiResponsesHandler(),
             AnthropicHandler(),
-            WorkBuddyChatHandler(workBuddyGateway)
+            WorkBuddyChatHandler(workBuddyGateway),
+            GeminiChatHandler(),
+            OpenAiSubscriptionHandler(OpenAiAccountKind.CHATGPT, openAiAccountGateway),
+            OpenAiSubscriptionHandler(OpenAiAccountKind.CODEX, openAiAccountGateway)
         )
     )
 

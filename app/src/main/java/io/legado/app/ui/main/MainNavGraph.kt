@@ -175,6 +175,7 @@ import io.legado.app.feature.settings.manga.MangaConfigRouteScreen
 import io.legado.app.feature.manga.translation.MangaTranslationGlobalSettingsContent
 import io.legado.app.feature.manga.translation.MangaTranslationIntent
 import io.legado.app.feature.manga.translation.MangaTranslationViewModel
+import io.legado.app.feature.aiaccounts.AiServicesRouteScreen
 import io.legado.app.feature.scheduledtasks.ScheduledTasksRouteScreen
 import io.legado.app.feature.workbuddy.WorkBuddyRouteScreen
 import io.legado.app.ui.config.ai.AiConfigRouteScreen
@@ -842,6 +843,10 @@ onNavigateToAuthorManagement = {
 
     entry<MainRouteSettingsAiLog> {
         AiLogRouteScreen(onBackClick = { onNavigateBack() })
+    }
+
+    entry<MainRouteAiServices> {
+        AiServicesRouteScreen(onBackClick = { onNavigateBack() })
     }
 
     entry<MainRouteWorkBuddy> {
@@ -2522,6 +2527,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                 onNavigateToAiWebSearch = { pushRoute(MainRouteSettingsAiWebSearch) },
                 onNavigateToAiLog = { pushRoute(MainRouteSettingsAiLog) },
                 onNavigateToWorkBuddy = { pushRoute(MainRouteWorkBuddy) },
+                onNavigateToAiServices = { pushRoute(MainRouteAiServices) },
             )
         }
         SettingsSearchPage.Translation -> {

@@ -188,6 +188,9 @@ data object MainRouteSettingsBackup : MainRoute
 data object MainRouteSettingsAi : MainRoute
 
 @Serializable
+data object MainRouteAiServices : MainRoute
+
+@Serializable
 data object MainRouteWorkBuddy : MainRoute
 
 @Serializable

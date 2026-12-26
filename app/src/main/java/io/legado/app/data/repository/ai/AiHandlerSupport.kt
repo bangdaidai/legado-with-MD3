@@ -1,5 +1,6 @@
 package io.legado.app.data.repository.ai
 
+import io.legado.app.domain.model.AiProviderCatalog
 import io.legado.app.domain.model.AiProviderConfig
 import io.legado.app.help.http.StrResponse
 import okhttp3.Response
@@ -16,10 +17,8 @@ private const val MAX_ERROR_BODY_LENGTH = 600
  * Whether this provider routes requests by a client session header. Matched by profile identity so
  * a manually configured profile that shares the gateway base URL also benefits.
  */
-internal fun AiProviderConfig.requiresSessionHeader(): Boolean {
-    val identity = "$id $name $baseUrl".lowercase()
-    return "opencode" in identity
-}
+internal fun AiProviderConfig.requiresSessionHeader(): Boolean =
+    AiProviderCatalog.requiresOpenCodeSession(this)
 
 /**
  * Session header for this provider. Uses the per-conversation [sessionId] when available, and falls

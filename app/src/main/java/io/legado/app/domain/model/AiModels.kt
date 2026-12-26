@@ -15,6 +15,9 @@ object AiProtocol {
     const val OPENAI_CHAT_COMPLETIONS = "openai_chat_completions"
     const val OPENAI_RESPONSES = "openai_responses"
     const val WORKBUDDY_CHAT = "workbuddy_chat"
+    const val CHATGPT_SUBSCRIPTION = "chatgpt_subscription"
+    const val CODEX_SUBSCRIPTION = "codex_subscription"
+    const val GEMINI_CHAT = "gemini_chat"
     const val ANTHROPIC_MESSAGES = "anthropic_messages"
     const val GOOGLE_TRANSLATE = "google_translate"
     const val OPENAI_IMAGES = "openai_images"
@@ -249,6 +252,42 @@ object AiProviderPresets {
             modelsUrl = "https://api.anthropic.com/v1/models",
             modelName = "Claude Sonnet",
             modelId = "claude-sonnet-4-20250514"
+        ),
+        AiProviderPreset(
+            id = "chatgpt_subscription",
+            name = "ChatGPT",
+            protocol = AiProtocol.CHATGPT_SUBSCRIPTION,
+            baseUrl = "https://api.openai.com/v1",
+            modelsUrl = "https://api.openai.com/v1/models",
+            modelName = "",
+            modelId = ""
+        ),
+        AiProviderPreset(
+            id = "codex_subscription",
+            name = "Codex",
+            protocol = AiProtocol.CODEX_SUBSCRIPTION,
+            baseUrl = "https://chatgpt.com/backend-api/codex",
+            modelsUrl = "https://chatgpt.com/backend-api/codex/models?client_version=0.171.0",
+            modelName = "",
+            modelId = ""
+        ),
+        AiProviderPreset(
+            id = "gemini",
+            name = "Google Gemini",
+            protocol = AiProtocol.GEMINI_CHAT,
+            baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+            modelsUrl = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+            modelName = "",
+            modelId = ""
+        ),
+        AiProviderPreset(
+            id = "agnes",
+            name = "Agnes AI",
+            protocol = AiProtocol.OPENAI_RESPONSES,
+            baseUrl = "https://apihub.agnes-ai.com/v1",
+            modelsUrl = "https://apihub.agnes-ai.com/v1/models",
+            modelName = "Agnes 3.0 Flash",
+            modelId = "agnes-3.0-flash"
         ),
         AiProviderPreset(
             id = "workbuddy",

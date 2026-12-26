@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_services_title">AI 服务商</string>
+    <string name="ai_services_openai_accounts">OpenAI 账号</string>
+    <string name="ai_services_sign_in_chatgpt">登录 ChatGPT 订阅</string>
+    <string name="ai_services_sign_in_codex">登录 Codex 订阅</string>
+    <string name="ai_services_reauthorize">需要重新授权</string>
+    <string name="ai_services_active_account">当前账号</string>
+    <string name="ai_services_codex_usage">Codex 用量</string>
+    <string name="ai_services_usage_unavailable">暂无用量数据</string>
+    <string name="ai_services_credits_balance">积分余额：%1$s</string>
+    <string name="ai_services_agnes_routes">Agnes AI 线路</string>
+    <string name="ai_services_active_route">当前线路</string>
+    <string name="ai_services_balances">服务商余额</string>
+    <string name="ai_services_query_balances">查询余额</string>
+    <string name="ai_services_querying">查询中…</string>
+    <string name="ai_services_no_balances">暂无可查询余额的服务商</string>
+    <string name="ai_services_operation_failed">操作失败</string>
+    <string name="ai_services_browser_failed">无法打开浏览器</string>
+</resources>

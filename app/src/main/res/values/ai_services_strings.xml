@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_services_title">AI providers</string>
+    <string name="ai_services_openai_accounts">OpenAI accounts</string>
+    <string name="ai_services_sign_in_chatgpt">Sign in with ChatGPT</string>
+    <string name="ai_services_sign_in_codex">Sign in with Codex</string>
+    <string name="ai_services_reauthorize">Reauthorization required</string>
+    <string name="ai_services_active_account">Active account</string>
+    <string name="ai_services_codex_usage">Codex usage</string>
+    <string name="ai_services_usage_unavailable">No usage data</string>
+    <string name="ai_services_credits_balance">Credits balance: %1$s</string>
+    <string name="ai_services_agnes_routes">Agnes routes</string>
+    <string name="ai_services_active_route">Active route</string>
+    <string name="ai_services_balances">Provider credit balance</string>
+    <string name="ai_services_query_balances">Query balances</string>
+    <string name="ai_services_querying">Querying…</string>
+    <string name="ai_services_no_balances">No providers with a queryable balance</string>
+    <string name="ai_services_operation_failed">Operation failed</string>
+    <string name="ai_services_browser_failed">Could not open a browser</string>
+</resources>

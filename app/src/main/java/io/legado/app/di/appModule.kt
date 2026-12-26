@@ -4,7 +4,12 @@ import android.os.Build
 import io.legado.app.data.repository.manga.translation.MangaTranslationRepository
 import io.legado.app.domain.gateway.MangaTranslationGateway
 import io.legado.app.data.repository.workbuddy.WorkBuddyRepository
+import io.legado.app.domain.gateway.AiBalanceGateway
+import io.legado.app.domain.gateway.OpenAiAccountGateway
 import io.legado.app.domain.gateway.WorkBuddyGateway
+import io.legado.app.data.repository.ai.AiBalanceRepository
+import io.legado.app.data.repository.openaiaccount.OpenAiAccountRepository
+import io.legado.app.feature.aiaccounts.AiServicesViewModel
 import io.legado.app.feature.scheduledtasks.ScheduledTaskBackgroundAccess
 import io.legado.app.feature.scheduledtasks.ScheduledTasksViewModel
 import io.legado.app.feature.workbuddy.WorkBuddyViewModel
@@ -580,13 +585,21 @@ val appModule = module {
     single<WorkBuddyGateway> {
         WorkBuddyRepository(onAccountsChanged = { get<ScheduledTaskCoordinator>().refresh() })
     }
+    single<OpenAiAccountGateway> {
+        OpenAiAccountRepository(onAccountsChanged = { get<ScheduledTaskCoordinator>().refresh() })
+    }
+    single<AiBalanceGateway> { AiBalanceRepository() }
     single { WorkBuddyScheduledTasks { get<WorkBuddyGateway>() } }
     single<ScheduledTaskCoordinator> {
         ScheduledTasks(androidContext(), get<WorkBuddyScheduledTasks>())
     }
     single { ScheduledTaskBackgroundAccess(androidContext()) }
     single<AiTextGateway> {
-        AiTextRepositoryImpl(aiLogRepository = get(), workBuddyGateway = get())
+        AiTextRepositoryImpl(
+            aiLogRepository = get(),
+            workBuddyGateway = get(),
+            openAiAccountGateway = get(),
+        )
     }
     single<AiToolGateway> {
         AiToolRepository(
@@ -838,6 +851,7 @@ val appModule = module {
         )
     }
     viewModelOf(::ScheduledTasksViewModel)
+    viewModelOf(::AiServicesViewModel)
     viewModelOf(::AiSummaryConfigViewModel)
     viewModelOf(::AiPromptConfigViewModel)
     viewModelOf(::AiWebSearchConfigViewModel)
