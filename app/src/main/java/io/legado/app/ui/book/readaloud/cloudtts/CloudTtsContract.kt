@@ -285,6 +285,8 @@ sealed interface CloudTtsIntent {
     data class SearchVoices(val query: String) : CloudTtsIntent
     data class SelectVoice(val id: String) : CloudTtsIntent
     data class ToggleDiscoveredVoiceSelection(val id: String) : CloudTtsIntent
+    /** 全选/取消全选当前目录音色，用于一键批量保存预设。 */
+    data object ToggleSelectAllDiscoveredVoices : CloudTtsIntent
     data object TestEngine : CloudTtsIntent
     data object Preview : CloudTtsIntent
 

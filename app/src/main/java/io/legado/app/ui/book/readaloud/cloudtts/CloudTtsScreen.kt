@@ -1678,15 +1678,37 @@ private fun TtsVoicePresetEditorSheet(
             icon = Icons.Default.Close,
             contentDescription = stringResource(R.string.cancel),
         ),
-        endSheetAction = SheetAction(
-            onClick = { onIntent(CloudTtsIntent.Save) },
-            icon = Icons.Default.Check,
-            enabled = !state.savingVoice && (
-                editor?.voiceId?.isNotBlank() == true ||
-                    editor?.selectedVoiceIds?.isNotEmpty() == true
-            ),
-            contentDescription = stringResource(R.string.save),
-        ),
+        endSheetActions = buildList {
+            val currentEditor = editor
+            if (currentEditor != null &&
+                currentEditor.editingVoiceId == null &&
+                currentEditor.supportsMultiVoiceInput &&
+                state.discoveredVoices.isNotEmpty()
+            ) {
+                val allSelected = state.discoveredVoices.all { it.id in currentEditor.selectedVoiceIds }
+                add(
+                    SheetAction(
+                        onClick = { onIntent(CloudTtsIntent.ToggleSelectAllDiscoveredVoices) },
+                        icon = Icons.Default.SelectAll,
+                        selected = allSelected,
+                        contentDescription = stringResource(
+                            if (allSelected) R.string.deselect_all else R.string.select_all,
+                        ),
+                    )
+                )
+            }
+            add(
+                SheetAction(
+                    onClick = { onIntent(CloudTtsIntent.Save) },
+                    icon = Icons.Default.Check,
+                    enabled = !state.savingVoice && (
+                        currentEditor?.voiceId?.isNotBlank() == true ||
+                            currentEditor?.selectedVoiceIds?.isNotEmpty() == true
+                    ),
+                    contentDescription = stringResource(R.string.save),
+                )
+            )
+        }.toPersistentList(),
     ) { currentEditor ->
         TtsVoicePresetEditorContent(state, currentEditor, onIntent)
     }

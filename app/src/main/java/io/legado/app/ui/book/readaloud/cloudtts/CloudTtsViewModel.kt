@@ -380,6 +380,7 @@ class CloudTtsViewModel(
             is CloudTtsIntent.SearchVoices -> searchVoices(intent.query)
             is CloudTtsIntent.SelectVoice -> selectVoice(intent.id)
             is CloudTtsIntent.ToggleDiscoveredVoiceSelection -> toggleDiscoveredVoiceSelection(intent.id)
+            CloudTtsIntent.ToggleSelectAllDiscoveredVoices -> toggleSelectAllDiscoveredVoices()
             CloudTtsIntent.TestEngine -> testEngine()
             CloudTtsIntent.Preview -> preview()
             is CloudTtsIntent.PreviewCandidateVoice -> previewCandidate(intent.voiceId)
@@ -721,6 +722,29 @@ class CloudTtsViewModel(
             currentEditor.voiceId == id -> picked.lastOrNull().orEmpty()
             else -> currentEditor.voiceId
         }
+        val primaryVoice = _uiState.value.discoveredVoices.firstOrNull { it.id == primaryId }
+        _uiState.update { state ->
+            state.copy(
+                voiceEditor = state.voiceEditor?.copy(
+                    voiceId = primaryId,
+                    voiceName = primaryVoice?.label?.substringBefore(" · ").orEmpty(),
+                    selectedVoiceIds = picked.toPersistentSet(),
+                    locale = primaryVoice?.locale.orEmpty(),
+                    style = "",
+                    role = "",
+                ),
+            )
+        }
+    }
+
+    private fun toggleSelectAllDiscoveredVoices() {
+        val currentEditor = _uiState.value.voiceEditor ?: return
+        if (currentEditor.editingVoiceId != null) return
+        val candidates = _uiState.value.discoveredVoices.map { it.id }
+        if (candidates.isEmpty()) return
+        val allSelected = currentEditor.selectedVoiceIds.containsAll(candidates)
+        val picked = if (allSelected) emptySet() else candidates.toSet()
+        val primaryId = picked.firstOrNull().orEmpty()
         val primaryVoice = _uiState.value.discoveredVoices.firstOrNull { it.id == primaryId }
         _uiState.update { state ->
             state.copy(
