@@ -66,3 +66,6 @@ ExploreRule(bookList=..., ..., wordCount=..., pageParam=null)
 - 2026-11-24：同步引入 `ExploreRule.pageParam`，导致起点助手签名输入漂移。
 - 修复提交：`ac15c8d54`（`fix(source): 保持发现规则指纹兼容`）。
 - 同类历史修复：`c87009c41`（`BookInfoRule` 排除 `relatedBooks`）。
+- 2026-12-26：再次同步上游引入 [`ContentRule.themeAware`](../../app/src/main/java/io/legado/app/data/entities/rule/ContentRule.kt)，
+  起点助手重新报「书源验证失败」；`ContentRule` 手写 `toString()` 排除该字段，并新增
+  `RuleSignatureCompatibilityTest` 锁定三个规则类的对外字符串格式。

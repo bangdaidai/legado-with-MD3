@@ -25,6 +25,17 @@ data class ContentRule(
     var themeAware: Boolean = false,
 ) : Parcelable {
 
+    /**
+     * 起点助手等书源用 JSON.stringify(source.ruleContent) 的结果做指纹校验，
+     * 而 Rhino 对 Java 对象取的是 toString()。themeAware 是同步上游时新增的字段，
+     * 若出现在 toString 里会让指纹与书源脚本期望的格式不一致，导致"书源验证失败"。
+     * 因此手写 toString 保持不含该字段的旧格式，字段本身与主题感知缓存不受影响。
+     */
+    override fun toString(): String =
+        "ContentRule(content=$content, subContent=$subContent, title=$title, " +
+            "nextContentUrl=$nextContentUrl, webJs=$webJs, sourceRegex=$sourceRegex, " +
+            "replaceRegex=$replaceRegex, imageStyle=$imageStyle, imageDecode=$imageDecode, " +
+            "payAction=$payAction, callBackJs=$callBackJs)"
 
     companion object {
 
