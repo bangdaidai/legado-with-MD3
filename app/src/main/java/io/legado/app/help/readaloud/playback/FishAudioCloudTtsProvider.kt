@@ -24,7 +24,7 @@ internal class FishAudioCloudTtsProvider(
     override val type = CloudTtsProviderType.FishAudio
 
     override fun fetchVoices(engine: CloudTtsEngine): List<CloudTtsVoiceDescriptor> {
-        // 离线音色目录不依赖 API Key；仅在已配置密钥时补充账户自有与热门音色。
+        // 内置目录离线可用，添加音色预设时直接按分组列出，不依赖 API Key 或网络。
         val catalog = FishAudioVoiceCatalog.descriptors().map { it.withProviderDefaults() }
         val defaultVoice = CloudTtsVoiceDescriptor(
             id = DEFAULT_VOICE_ID,
@@ -33,47 +33,16 @@ internal class FishAudioCloudTtsProvider(
             supportedModels = SUPPORTED_MODELS,
             sampleRate = DEFAULT_SAMPLE_RATE,
         )
-        if (engine.apiKey.isBlank()) return catalog + defaultVoice
-
-        val baseUrl = endpoint(engine)
-        val customEntries = BreezeCloudTtsOptions.parseCustomVoices(engine.optionsJson)
-        val selfVoices = runCatching {
-            fetchModelPages(
-                baseUrl = baseUrl,
-                apiKey = engine.apiKey,
-                filterQuery = "self=true",
-                maxPages = MAX_SELF_PAGES,
+        val customEntries = BreezeCloudTtsOptions.parseCustomVoices(engine.optionsJson).map { entry ->
+            CloudTtsVoiceDescriptor(
+                id = entry.id,
+                displayName = entry.name.ifBlank { entry.id },
+                styles = COMMON_STYLES,
+                supportedModels = SUPPORTED_MODELS,
+                sampleRate = DEFAULT_SAMPLE_RATE,
             )
-        }.getOrDefault(emptyList())
-        val popularVoices = runCatching {
-            fetchModelPages(
-                baseUrl = baseUrl,
-                apiKey = engine.apiKey,
-                filterQuery = "sort_by=task_count",
-                maxPages = 1,
-            )
-        }.getOrDefault(emptyList())
-
-        val remoteById = (selfVoices + popularVoices).associateBy(CloudTtsVoiceDescriptor::id)
-        val resolvedCustom = customEntries.map { entry ->
-            val remote = remoteById[entry.id] ?: fetchSingleModelOrNull(baseUrl, engine.apiKey, entry.id)
-            if (remote != null) {
-                remote.copy(
-                    displayName = entry.name.ifBlank { remote.displayName.ifBlank { entry.id } },
-                )
-            } else {
-                CloudTtsVoiceDescriptor(
-                    id = entry.id,
-                    displayName = entry.name.ifBlank { entry.id },
-                    styles = COMMON_STYLES,
-                    supportedModels = SUPPORTED_MODELS,
-                    sampleRate = DEFAULT_SAMPLE_RATE,
-                )
-            }
         }
-
-        return (catalog + resolvedCustom + selfVoices + popularVoices + defaultVoice)
-            .distinctBy(CloudTtsVoiceDescriptor::id)
+        return (catalog + customEntries + defaultVoice).distinctBy(CloudTtsVoiceDescriptor::id)
     }
 
     private fun CloudTtsVoiceDescriptor.withProviderDefaults(): CloudTtsVoiceDescriptor =
@@ -412,7 +381,6 @@ internal class FishAudioCloudTtsProvider(
         private const val DEFAULT_SAMPLE_RATE = 44_100
         private const val OPUS_SAMPLE_RATE = 48_000
         private const val PAGE_SIZE = 100
-        private const val MAX_SELF_PAGES = 5
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         private val FORMATS = setOf("mp3", "wav", "opus", "pcm")
         private val LATENCY_OPTIONS = setOf("low", "normal", "balanced")

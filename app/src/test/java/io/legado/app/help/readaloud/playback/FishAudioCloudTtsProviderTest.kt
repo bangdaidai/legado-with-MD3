@@ -313,7 +313,7 @@ class FishAudioCloudTtsProviderTest {
     }
 
     @Test
-    fun `fetchVoices falls back to offline catalog when model list fails`() {
+    fun `fetchVoices returns offline catalog without network requests`() {
         server.createContext("/model") { exchange ->
             record(exchange)
             exchange.sendResponseHeaders(500, -1)
@@ -329,8 +329,9 @@ class FishAudioCloudTtsProviderTest {
                 apiKey = "fish_secret",
             ),
         )
-        assertTrue(voices.isNotEmpty())
-        assertTrue(recordedRequests.isNotEmpty())
+        assertTrue(voices.size > 600)
+        assertTrue(voices.any { it.categoryKey.isNotBlank() })
+        assertTrue(recordedRequests.isEmpty())
     }
 
     @Test(expected = IllegalArgumentException::class)
