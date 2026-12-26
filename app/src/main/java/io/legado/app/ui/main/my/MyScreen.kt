@@ -252,6 +252,11 @@ fun MyScreen(
                     onClick = onNavigateToChat
                 )
                 ClickableSettingItem(
+                    title = stringResource(R.string.scheduled_tasks_title),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Schedule),
+                    onClick = { onNavigate(PrefClickEvent.OpenScheduledTasks) }
+                )
+                ClickableSettingItem(
                     title = stringResource(R.string.setting),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Settings),
                     onClick = {

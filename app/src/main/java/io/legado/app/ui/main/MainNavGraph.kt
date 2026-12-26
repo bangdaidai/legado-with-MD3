@@ -175,6 +175,8 @@ import io.legado.app.feature.settings.manga.MangaConfigRouteScreen
 import io.legado.app.feature.manga.translation.MangaTranslationGlobalSettingsContent
 import io.legado.app.feature.manga.translation.MangaTranslationIntent
 import io.legado.app.feature.manga.translation.MangaTranslationViewModel
+import io.legado.app.feature.scheduledtasks.ScheduledTasksRouteScreen
+import io.legado.app.feature.workbuddy.WorkBuddyRouteScreen
 import io.legado.app.ui.config.ai.AiConfigRouteScreen
 import io.legado.app.ui.config.ai.log.AiLogRouteScreen
 import io.legado.app.ui.config.ai.websearch.AiWebSearchConfigRouteScreen
@@ -840,6 +842,14 @@ onNavigateToAuthorManagement = {
 
     entry<MainRouteSettingsAiLog> {
         AiLogRouteScreen(onBackClick = { onNavigateBack() })
+    }
+
+    entry<MainRouteWorkBuddy> {
+        WorkBuddyRouteScreen(onBackClick = { onNavigateBack() })
+    }
+
+    entry<MainRouteScheduledTasks> {
+        ScheduledTasksRouteScreen(onBackClick = { onNavigateBack() })
     }
 
     entry<MainRouteSettingsAiProviderEdit> { route ->
@@ -2511,6 +2521,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                 onNavigateToAiPrompt = { pushRoute(MainRouteSettingsAiPrompt) },
                 onNavigateToAiWebSearch = { pushRoute(MainRouteSettingsAiWebSearch) },
                 onNavigateToAiLog = { pushRoute(MainRouteSettingsAiLog) },
+                onNavigateToWorkBuddy = { pushRoute(MainRouteWorkBuddy) },
             )
         }
         SettingsSearchPage.Translation -> {
@@ -2553,6 +2564,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                         PrefClickEvent.OpenTagManagement ->
                             onNavigateToRoute(MainRouteTagManagement)
                         PrefClickEvent.OpenAbout -> onNavigateToRoute(MainRouteAbout)
+                        PrefClickEvent.OpenScheduledTasks -> onNavigateToRoute(MainRouteScheduledTasks)
                         is PrefClickEvent.OpenUrl -> context.startActivity(
                             Intent(Intent.ACTION_VIEW, event.url.toUri())
                         )

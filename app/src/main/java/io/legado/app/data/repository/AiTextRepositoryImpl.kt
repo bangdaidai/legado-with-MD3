@@ -7,8 +7,10 @@ import io.legado.app.data.repository.ai.AiProviderRegistry
 import io.legado.app.data.repository.ai.AnthropicHandler
 import io.legado.app.data.repository.ai.OpenAiChatHandler
 import io.legado.app.data.repository.ai.OpenAiResponsesHandler
+import io.legado.app.data.repository.ai.WorkBuddyChatHandler
 import io.legado.app.domain.gateway.AiStreamEvent
 import io.legado.app.domain.gateway.AiTextGateway
+import io.legado.app.domain.gateway.WorkBuddyGateway
 import io.legado.app.domain.model.AiAvailableModel
 import io.legado.app.domain.model.AiCallTrace
 import io.legado.app.domain.model.AiGenerateRequest
@@ -35,13 +37,15 @@ import kotlinx.coroutines.withTimeout
 
 class AiTextRepositoryImpl(
     private val aiLogRepository: AiLogRepository,
+    workBuddyGateway: WorkBuddyGateway,
 ) : AiTextGateway {
 
     private val registry = AiProviderRegistry(
         handlers = listOf(
             OpenAiChatHandler(),
             OpenAiResponsesHandler(),
-            AnthropicHandler()
+            AnthropicHandler(),
+            WorkBuddyChatHandler(workBuddyGateway)
         )
     )
 

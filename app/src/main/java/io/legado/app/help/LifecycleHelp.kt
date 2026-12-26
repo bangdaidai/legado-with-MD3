@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import io.legado.app.base.BaseService
+import io.legado.app.help.tasks.ScheduledTaskCoordinator
 import io.legado.app.utils.LogUtils
+import org.koin.core.context.GlobalContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
@@ -71,6 +73,7 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityResumed(activity: Activity) {
         LogUtils.d(TAG, "${activity::class.simpleName} onResume")
+        scheduledTasks()?.onForeground()
     }
 
     override fun onActivityStarted(activity: Activity) {
@@ -101,6 +104,7 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     override fun onActivityStopped(activity: Activity) {
         startedActivities.remove(activity)
         _appVisible.value = startedActivities.isNotEmpty()
+        if (startedActivities.isEmpty()) scheduledTasks()?.onBackground()
         LogUtils.d(TAG, "${activity::class.simpleName} onStop")
     }
 
@@ -132,4 +136,7 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     private fun onAppFinished() {
         appFinishedListener?.invoke()
     }
+
+    private fun scheduledTasks(): ScheduledTaskCoordinator? =
+        runCatching { GlobalContext.getOrNull()?.get<ScheduledTaskCoordinator>() }.getOrNull()
 }

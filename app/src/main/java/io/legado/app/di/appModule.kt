@@ -3,6 +3,14 @@ package io.legado.app.di
 import android.os.Build
 import io.legado.app.data.repository.manga.translation.MangaTranslationRepository
 import io.legado.app.domain.gateway.MangaTranslationGateway
+import io.legado.app.data.repository.workbuddy.WorkBuddyRepository
+import io.legado.app.domain.gateway.WorkBuddyGateway
+import io.legado.app.feature.scheduledtasks.ScheduledTaskBackgroundAccess
+import io.legado.app.feature.scheduledtasks.ScheduledTasksViewModel
+import io.legado.app.feature.workbuddy.WorkBuddyViewModel
+import io.legado.app.help.ai.WorkBuddyScheduledTasks
+import io.legado.app.help.tasks.ScheduledTaskCoordinator
+import io.legado.app.help.tasks.ScheduledTasks
 import io.legado.app.feature.manga.translation.MangaTranslationViewModel
 import io.legado.app.feature.settings.manga.MangaConfigViewModel
 import io.legado.app.feature.settings.search.SettingsSearchViewModel
@@ -569,7 +577,17 @@ val appModule = module {
     single { AiLogRepository() }
     single<WebSearchSettingsGateway> { WebSearchSettingsRepository() }
     single<AiWebSearchGateway> { WebSearchRepository(get(), get()) }
-    single<AiTextGateway> { AiTextRepositoryImpl(aiLogRepository = get()) }
+    single<WorkBuddyGateway> {
+        WorkBuddyRepository(onAccountsChanged = { get<ScheduledTaskCoordinator>().refresh() })
+    }
+    single { WorkBuddyScheduledTasks { get<WorkBuddyGateway>() } }
+    single<ScheduledTaskCoordinator> {
+        ScheduledTasks(androidContext(), get<WorkBuddyScheduledTasks>())
+    }
+    single { ScheduledTaskBackgroundAccess(androidContext()) }
+    single<AiTextGateway> {
+        AiTextRepositoryImpl(aiLogRepository = get(), workBuddyGateway = get())
+    }
     single<AiToolGateway> {
         AiToolRepository(
             get(),
@@ -812,6 +830,14 @@ val appModule = module {
     viewModelOf(::LabConfigViewModel)
     viewModelOf(::TranslationConfigViewModel)
     viewModelOf(::AiConfigViewModel)
+    viewModel {
+        WorkBuddyViewModel(
+            gateway = get(),
+            aiProfileGateway = get(),
+            creditChange = get<WorkBuddyScheduledTasks>().creditChange,
+        )
+    }
+    viewModelOf(::ScheduledTasksViewModel)
     viewModelOf(::AiSummaryConfigViewModel)
     viewModelOf(::AiPromptConfigViewModel)
     viewModelOf(::AiWebSearchConfigViewModel)

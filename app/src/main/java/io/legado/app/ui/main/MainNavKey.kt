@@ -188,6 +188,12 @@ data object MainRouteSettingsBackup : MainRoute
 data object MainRouteSettingsAi : MainRoute
 
 @Serializable
+data object MainRouteWorkBuddy : MainRoute
+
+@Serializable
+data object MainRouteScheduledTasks : MainRoute
+
+@Serializable
 data class MainRouteAiChat(
     val bookUrl: String? = null,
     val bookName: String? = null,

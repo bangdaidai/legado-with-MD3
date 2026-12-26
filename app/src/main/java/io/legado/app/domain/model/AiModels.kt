@@ -14,6 +14,7 @@ object AiCapability {
 object AiProtocol {
     const val OPENAI_CHAT_COMPLETIONS = "openai_chat_completions"
     const val OPENAI_RESPONSES = "openai_responses"
+    const val WORKBUDDY_CHAT = "workbuddy_chat"
     const val ANTHROPIC_MESSAGES = "anthropic_messages"
     const val GOOGLE_TRANSLATE = "google_translate"
     const val OPENAI_IMAGES = "openai_images"
@@ -248,6 +249,15 @@ object AiProviderPresets {
             modelsUrl = "https://api.anthropic.com/v1/models",
             modelName = "Claude Sonnet",
             modelId = "claude-sonnet-4-20250514"
+        ),
+        AiProviderPreset(
+            id = "workbuddy",
+            name = "WorkBuddy",
+            protocol = AiProtocol.WORKBUDDY_CHAT,
+            baseUrl = "https://copilot.tencent.com",
+            modelsUrl = "https://copilot.tencent.com/console/enterprises/personal/models",
+            modelName = "",
+            modelId = ""
         ),
         AiProviderPreset(
             id = "opencode_go",
