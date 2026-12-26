@@ -23,7 +23,7 @@ private val creditsZone = ZoneId.of("Asia/Shanghai")
 private val creditDateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
 fun workBuddyJsonCode(root: JsonObject): Int? =
-    root.stringOrNull("code")?.toIntOrNull()
+    root.longOrNull("code")?.takeIf { it in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() }?.toInt()
 
 fun JsonObject.workBuddyData(): JsonObject {
     val code = workBuddyJsonCode(this) ?: throw WorkBuddyException("WorkBuddy 响应格式异常")

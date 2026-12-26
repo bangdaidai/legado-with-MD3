@@ -68,4 +68,25 @@ class WorkBuddyParsersTest {
         assertTrue(isWorkBuddyHost("workbuddy.cn"))
         assertFalse(isWorkBuddyHost("evil.example.com"))
     }
+
+    @Test
+    fun acceptsNumericAndStringResponseCodes() {
+        val stateReply = JsonParser.parseString(
+            """{"code":0,"msg":"OK","requestId":"req-1","data":{
+              "state":"3a586d8e-7aed-42dd-a41e-60d7ad6da70f",
+              "authUrl":"https://copilot.tencent.com/login?platform=CLI&state=3a586d8e-7aed-42dd-a41e-60d7ad6da70f"
+            }}"""
+        ).asJsonObject
+        assertEquals(0, workBuddyJsonCode(stateReply))
+        val data = stateReply.workBuddyData()
+        assertEquals("3a586d8e-7aed-42dd-a41e-60d7ad6da70f", data.headerValue("state"))
+        assertEquals(
+            "https://copilot.tencent.com/login?platform=CLI&state=3a586d8e-7aed-42dd-a41e-60d7ad6da70f",
+            data.stringOrNull("authUrl"),
+        )
+
+        assertEquals(11217, workBuddyJsonCode(JsonParser.parseString("""{"code":11217}""").asJsonObject))
+        assertEquals(0, workBuddyJsonCode(JsonParser.parseString("""{"code":"0"}""").asJsonObject))
+        assertEquals(12153, workBuddyJsonCode(JsonParser.parseString("""{"code":"12153"}""").asJsonObject))
+    }
 }
