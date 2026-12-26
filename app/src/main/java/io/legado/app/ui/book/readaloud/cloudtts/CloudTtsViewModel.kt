@@ -694,7 +694,6 @@ class CloudTtsViewModel(
             }
         }
     }
-    }
 
     private fun selectVoice(id: String) {
         if (_uiState.value.voiceEditor?.editingVoiceId != null) {
@@ -2217,7 +2216,12 @@ class CloudTtsViewModel(
         )
     }
 
-    private fun toast(message: String) { _effects.tryEmit(CloudTtsEffect.ShowToast(message)) }    private fun showError(message: String) { _uiState.update { it.copy(activeDialog = CloudTtsDialog.Error(message)) } }
+    private fun toast(message: String) { _effects.tryEmit(CloudTtsEffect.ShowToast(message)) }
+
+    private fun showError(message: String) {
+        _uiState.update { it.copy(activeDialog = CloudTtsDialog.Error(message)) }
+    }
+
     private fun copyError() {
         val message = (_uiState.value.activeDialog as? CloudTtsDialog.Error)?.message ?: return
         _effects.tryEmit(
