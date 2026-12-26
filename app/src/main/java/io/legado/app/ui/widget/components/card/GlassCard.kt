@@ -109,11 +109,14 @@ private fun BaseCard(
     forcedBorderWidthExtra: Dp = 0.dp,
     alpha: Float = 1f,
     useItemBackground: Boolean = false,
+    defaultEInkBorder: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val uiConfig = LocalAppUiConfiguration.current
     val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainerLow)
         .let { it.copy(alpha = it.alpha * alpha) }
-    val themeSettings = LocalAppUiConfiguration.current.theme
+    val themeSettings = uiConfig.theme
+    val isEInkTheme = uiConfig.isEInkTheme
     val isTransparent = containerColor == Color.Transparent
     val resolvedShape = resolveBaseCardShape(cornerRadius)
     val resolvedBorder = if (themeSettings.overrideBaseCardBorder) {
@@ -129,8 +132,17 @@ private fun BaseCard(
                 ?: configuredColor.takeIf { it != 0 }?.let(::Color)
                 ?: LegadoTheme.colorScheme.outlineVariant
         )
-    } else {
+    } else if (border != null) {
         border
+    } else if (defaultEInkBorder && isEInkTheme && !isTransparent) {
+        BorderStroke(
+            1.dp,
+            LegadoTheme.colorScheme.outlineVariant.copy(
+                alpha = if (LegadoTheme.isDark) 0.55f else 0.28f
+            )
+        )
+    } else {
+        null
     }
     val clickableModifier = if (onClick != null || onLongClick != null) {
         modifier
@@ -188,6 +200,7 @@ fun GlassCard(
     forcedBorderColor: Color? = null,
     /** 见 [BaseCard.forcedBorderWidthExtra]：全局覆盖边框时在全局粗细之上再加粗 */
     forcedBorderWidthExtra: Dp = 0.dp,
+    defaultEInkBorder: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     BaseCard(
@@ -203,6 +216,7 @@ fun GlassCard(
         forcedBorderWidthExtra = forcedBorderWidthExtra,
         alpha = LocalAppUiConfiguration.current.theme.containerOpacity / 100f,
         useItemBackground = true,
+        defaultEInkBorder = defaultEInkBorder,
         content = content
     )
 }
@@ -222,6 +236,7 @@ fun NormalCard(
     forcedBorderColor: Color? = null,
     /** 见 [BaseCard.forcedBorderWidthExtra]：全局覆盖边框时在全局粗细之上再加粗 */
     forcedBorderWidthExtra: Dp = 0.dp,
+    defaultEInkBorder: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     BaseCard(
@@ -237,6 +252,7 @@ fun NormalCard(
         forcedBorderWidthExtra = forcedBorderWidthExtra,
         alpha = 1f,
         useItemBackground = false,
+        defaultEInkBorder = defaultEInkBorder,
         content = content
     )
 }

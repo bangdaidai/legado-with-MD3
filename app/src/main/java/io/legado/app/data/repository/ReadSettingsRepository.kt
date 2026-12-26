@@ -498,6 +498,9 @@ class ReadSettingsRepository(
             readMenuBorderColor = compatDsValue(Keys.ReadMenuBorderColor, 0),
             readMenuBorderColorNight = compatDsValue(Keys.ReadMenuBorderColorNight, 0),
             readMenuCustomIcons = compatDsValue(Keys.ReadMenuCustomIcons, ""),
+            titleBarButtons = compatDsValue(Keys.TitleBarButtons, ""),
+            bottomBarButtons = compatDsValue(Keys.BottomBarButtons, ""),
+            titleBarActions = compatDsValue(Keys.TitleBarActions, ""),
             titleBarCustomIcons = compatDsValue(Keys.TitleBarCustomIcons, ""),
             titleBarIconPosition = compatDsValue(Keys.TitleBarIconPosition, 3),
             showTitleBarIcons = compatDsValue(Keys.ShowTitleBarIcons, false),
@@ -628,6 +631,9 @@ class ReadSettingsRepository(
         val ReadMenuBorderColor = intPreferencesKey(PreferKey.readMenuBorderColor)
         val ReadMenuBorderColorNight = intPreferencesKey(PreferKey.readMenuBorderColorNight)
         val ReadMenuCustomIcons = stringPreferencesKey(PreferKey.readMenuCustomIcons)
+        val TitleBarButtons = stringPreferencesKey(PreferKey.titleBarButtons)
+        val BottomBarButtons = stringPreferencesKey(PreferKey.bottomBarButtons)
+        val TitleBarActions = stringPreferencesKey(PreferKey.titleBarActions)
         val TitleBarCustomIcons = stringPreferencesKey(PreferKey.titleBarCustomIcons)
         val TitleBarIconPosition = intPreferencesKey(PreferKey.titleBarIconPosition)
         val ShowTitleBarIcons = booleanPreferencesKey(PreferKey.showTitleBarIcons)
@@ -644,7 +650,7 @@ class ReadSettingsRepository(
  * 必须覆盖全部字段：通用 `update {}` 只持久化本表里的键，漏一个就是静默丢写——
  * 调用方以为存了，重启后值回退。此前只覆盖 48/102，其余靠专用 setter 兜底，
  * 但没有任何机制阻止新代码走 `update {}` 改到未覆盖的字段。
- * [ReadSettingsGatewayMapCoverageTest] 断言这张表与 [ReadSettings] 字段一一对应。
+ * [ReadSettingsMappingTest] 断言这张表与 [ReadSettings] 字段一一对应。
  *
  * 全量写不是问题：`AppConfigStore.atomicUpdate` 只把与旧值不同的键入队
  * （见 `atomicDiffLocked`），未被 transform 改动的字段不会产生写入。
@@ -764,6 +770,9 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.readMenuBorderColor to readMenuBorderColor,
     PreferKey.readMenuBorderColorNight to readMenuBorderColorNight,
     PreferKey.readMenuCustomIcons to readMenuCustomIcons,
+    PreferKey.titleBarButtons to titleBarButtons,
+    PreferKey.bottomBarButtons to bottomBarButtons,
+    PreferKey.titleBarActions to titleBarActions,
     PreferKey.titleBarCustomIcons to titleBarCustomIcons,
     PreferKey.titleBarIconPosition to titleBarIconPosition,
     PreferKey.showTitleBarIcons to showTitleBarIcons,

@@ -3,7 +3,10 @@ package io.legado.app.data.repository
 import androidx.datastore.preferences.core.Preferences
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.data.local.preferences.LocalPreferencesKeys
 import io.legado.app.domain.gateway.BookshelfSettingsGateway
+import io.legado.app.domain.model.LEGACY_DIMENSIONAL_BOOKSHELF_SECTION
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.config.compatDsBoolean
@@ -79,6 +82,7 @@ internal fun Preferences.toBookshelfSettings() = BookshelfSettings(
     bookshelfTitleCenter = compatDsBoolean(PreferKey.bookshelfTitleCenter) ?: true,
     bookshelfTitleMaxLines = compatDsInt(PreferKey.bookshelfTitleMaxLines) ?: 2,
     bookshelfCoverShadow = compatDsBoolean(PreferKey.bookshelfCoverShadow) ?: false,
+    headerStyle = BookshelfHeaderStyle.fromStorage(compatDsString(PreferKey.bookshelfHeaderStyle)),
     bookshelfCardColor = compatDsInt(PreferKey.bookshelfCardColor) ?: 0,
     bookshelfCardColorDark = compatDsInt(PreferKey.bookshelfCardColorDark) ?: 0,
     bookshelfCardImageLight = compatDsString(PreferKey.bookshelfCardImageLight),
@@ -105,6 +109,17 @@ internal fun Preferences.toBookshelfSettings() = BookshelfSettings(
         ?: emptySet(),
     bookshelfTagFilterExpanded = compatDsBoolean(PreferKey.bookshelfTagFilterExpanded) ?: true,
 )
+
+internal fun Preferences.legacyBookshelfHeaderStyle(): BookshelfHeaderStyle {
+    val legacyHomeEnabled = compatDsString(LocalPreferencesKeys.HOME_DASHBOARD_SECTIONS.name)
+        ?.split(',')
+        ?.any { it.trim() == LEGACY_DIMENSIONAL_BOOKSHELF_SECTION } == true
+    return if (compatDsBoolean(PreferKey.bookshelfDimensionalShelf) == true || legacyHomeEnabled) {
+        BookshelfHeaderStyle.Dimensional
+    } else {
+        BookshelfHeaderStyle.Hidden
+    }
+}
 
 internal fun BookshelfSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookGroupStyle to bookGroupStyle,
@@ -150,6 +165,7 @@ internal fun BookshelfSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookshelfTitleCenter to bookshelfTitleCenter,
     PreferKey.bookshelfTitleMaxLines to bookshelfTitleMaxLines,
     PreferKey.bookshelfCoverShadow to bookshelfCoverShadow,
+    PreferKey.bookshelfHeaderStyle to headerStyle.storageValue,
     PreferKey.bookshelfCardColor to bookshelfCardColor,
     PreferKey.bookshelfCardColorDark to bookshelfCardColorDark,
     PreferKey.bookshelfCardImageLight to bookshelfCardImageLight,

@@ -58,7 +58,7 @@ class RefreshTocUseCase(
         bookRepository.insertChapters(*toc.toTypedArray())
         // 目录提交后按天记录确认到的增长；失败只写日志，不影响刷新结果
         bookUpdateRepository.recordDiscovery(oldBook, book)
-        ReadBook.onChapterListUpdated(book)
+        ReadBook.onChapterListUpdated(book, bookUrl)
         onSuccess(source, book)
     }.onFailure {
         kotlin.coroutines.coroutineContext.ensureActive()

@@ -27,7 +27,7 @@ kotlinxSerializationJson = "1.11.0"
 kotlinxCollectionsImmutable = "0.5.2"
 ksp = "2.3.12"
 # Android composite builds must use the same AGP as the pinned Miuix source.
-agp = "9.5.2"
+agp = "9.5.3"
 aboutlibraries = "15.3.0"
 appcompat = "1.8.0"
 colorpicker = "1.1.0"
@@ -280,7 +280,7 @@ timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "tim
 miuix-core = { module = "top.yukonga.miuix.kmp:miuix-core", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }
 miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 

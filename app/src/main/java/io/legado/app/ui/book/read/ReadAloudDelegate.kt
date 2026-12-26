@@ -11,7 +11,9 @@ import io.legado.app.domain.gateway.AiProfileGateway
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.domain.model.AiTaskType
 import io.legado.app.domain.model.PlaybackTimer
+import io.legado.app.domain.model.readaloud.ReadAloudContentSplitSetting
 import io.legado.app.domain.model.readaloud.ReadAloudSessionStatus
+import io.legado.app.domain.model.readaloud.ReadAloudSplitSymbol
 import io.legado.app.domain.model.readaloud.ReadAloudVoice
 import io.legado.app.domain.model.readaloud.VoiceCatalogEntry
 import io.legado.app.domain.model.settings.ReadAloudSettings
@@ -28,6 +30,7 @@ import io.legado.app.utils.TTSCacheUtils
 import io.legado.app.utils.postEvent
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
@@ -91,6 +94,8 @@ class ReadAloudDelegate(
     fun collectPreferences() {
         scope.launch {
             readAloudSettingsRepository.preferences.collect { prefs ->
+                // 引擎设置变化后重解析空闲链路；解析在后台做，主线程只读结果
+                ReadAloud.requestIdlePlaybackChainResolution()
                 host.updateState {
                     it.copy(
                         readAloudIgnoreAudioFocus = prefs.ignoreAudioFocus,
@@ -109,8 +114,10 @@ class ReadAloudDelegate(
                             prefs.systemMediaControlCompatibilityChange,
                         readAloudAndroidMediaControl = prefs.androidMediaControlEnabled,
                         readAloudStreamAudio = prefs.streamReadAloudAudio,
+                        readAloudLoudnessBalance = prefs.readAloudLoudnessBalance,
                         readAloudTtsFollowSys = prefs.ttsFollowSys,
                         readAloudTtsSpeechRate = prefs.ttsSpeechRate,
+                        readAloudMaxPlaybackSpeed = ReadAloud.maxPlaybackSpeed,
                         readAloudTtsTimer = prefs.ttsTimer,
                         readAloudFinishCurrentChapterAfterTimer =
                             prefs.finishCurrentChapterAfterTimer,
@@ -136,6 +143,16 @@ class ReadAloudDelegate(
                     )
                 }
             }
+        }
+        scope.launch {
+            combine(
+                ReadAloud.bookSession.state,
+                ReadAloud.idleExoPlayerChain,
+            ) { _, _ -> ReadAloud.maxPlaybackSpeed }
+                .distinctUntilChanged()
+                .collect { maxSpeed ->
+                    host.updateState { it.copy(readAloudMaxPlaybackSpeed = maxSpeed) }
+                }
         }
     }
 
@@ -341,9 +358,54 @@ class ReadAloudDelegate(
     // --- 开关类设置 ---
 
     /** 按页朗读（经典面板）；开启时不再响应耳机媒体键逐句播报。 */
+    fun setMediaButtonPerNext(value: Boolean) = updateSettings { it.copy(mediaButtonPerNext = value) }
+
+    fun setSystemMediaCompat(value: Boolean) =
+        updateSettings { it.copy(systemMediaControlCompatibilityChange = value) }
+
+    fun setAndroidMediaControl(value: Boolean) =
+        updateSettings { it.copy(androidMediaControlEnabled = value) }
+
     fun setByPage(value: Boolean) {
         updateSettings { it.copy(readAloudByPage = value) }
         if (value) postEvent(EventBus.MEDIA_BUTTON, false)
+    }
+
+    /**
+     * 应用内容划分方式（含标点集合）。[value] 是
+     * [ReadAloudContentSplitSetting.encode] 的 `方式|标点` 编码。
+     *
+     * 一个意图同时承载两者：划分方式决定是否展示标点多选，两者始终一起提交，
+     * 拆成两套意图只会让 ReadBookViewModel 多长一条 when 分支。
+     */
+    fun setContentSplitMode(value: String) {
+        val (mode, symbols) = ReadAloudContentSplitSetting.decode(value)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            readAloudSettingsRepository.setContentSplit(
+                mode = mode,
+                symbols = ReadAloudSplitSymbol.storageValues(symbols),
+            )
+        }
+        host.updateState {
+            it.copy(
+                readAloudContentSplitMode = mode.storageValue,
+                readAloudContentSplitSymbols = symbols.map(Char::toString).toImmutableSet(),
+            )
+        }
+    }
+
+    fun setLoudnessBalance(value: Boolean) {
+        updateSettings { it.copy(readAloudLoudnessBalance = value) }
+    }
+
+    fun setStreamAudio(value: Boolean) {
+        updateSettings { it.copy(streamReadAloudAudio = value) }
+        if (value) postEvent(EventBus.MEDIA_BUTTON, false)
+    }
+
+    fun resetCapsulePosition() {
+        host.updateState { it.copy(readAloudCapsuleOffsetX = 0f, readAloudCapsuleOffsetY = 0f) }
+        updateSettings { it.copy(capsuleOffsetX = 0f, capsuleOffsetY = 0f) }
     }
 
     fun setCapsulePosition(x: Float, y: Float) {

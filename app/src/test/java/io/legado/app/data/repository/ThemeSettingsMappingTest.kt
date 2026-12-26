@@ -27,18 +27,18 @@ class ThemeSettingsMappingTest {
     }
 
     @Test
-    fun `Theme gateway 持久化边界固定为 74 键`() {
+    fun `Theme gateway 持久化边界固定为 81 键`() {
         val actualKeys = ThemeSettings().toGatewayPrefMap().keys
         val expectedKeys = ThemeSettings().expectedGatewayPrefMap().keys
 
-        assertEquals(74, actualKeys.size)
+        assertEquals(81, actualKeys.size)
         assertEquals(expectedKeys, actualKeys)
         assertFalse(PreferKey.customMode in actualKeys)
         assertFalse(PreferKey.bookInfoInputColor in actualKeys)
     }
 
     @Test
-    fun `Theme gateway 74 键写读映射逐字段对应`() {
+    fun `Theme gateway 81 键写读映射逐字段对应`() {
         themeMappingSamples().forEach { expected ->
             assertEquals(expected.expectedGatewayPrefMap(), expected.toGatewayPrefMap())
             assertEquals(
@@ -319,4 +319,11 @@ private fun ThemeSettings.expectedGatewayPrefMap(): Map<String, Any?> = mapOf(
     LocalPreferencesKeys.SHOW_THEME_REFACTOR_TIP.name to showRefactorTip,
     PreferKey.enableCustomTagColors to enableCustomTagColors,
     PreferKey.customTagColors to customTagColorsJson,
+    PreferKey.enableStatusBarBlur to enableStatusBarBlur,
+    PreferKey.largeContainerNineSliceLight to largeContainerNineSliceLight,
+    PreferKey.largeContainerNineSliceDark to largeContainerNineSliceDark,
+    PreferKey.itemNineSliceLight to itemNineSliceLight,
+    PreferKey.itemNineSliceDark to itemNineSliceDark,
+    PreferKey.largeContainerNineSliceScale to largeContainerNineSliceScale,
+    PreferKey.itemNineSliceScale to itemNineSliceScale,
 )

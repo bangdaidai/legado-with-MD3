@@ -101,6 +101,8 @@ private data class MarkdownImageHandlers(
 
 private val LocalMarkdownImageHandlers = staticCompositionLocalOf { MarkdownImageHandlers() }
 
+val LocalMarkdownContentUpdateListener = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 // MarkdownParser 单例非线程安全；流式期间多个 MarkdownBlock 会在 Default 线程并发解析，
 // 必须串行化，否则可能产出瞬时坏 AST 导致链接样式/文本闪烁
 private fun parseMarkdown(content: String): MarkdownParseResult {
@@ -128,6 +130,8 @@ fun MarkdownBlock(
     onImageLongClick: (String) -> Unit = {},
 ) {
     var data by remember { mutableStateOf(parseMarkdown(content)) }
+    val contentUpdateListener = LocalMarkdownContentUpdateListener.current
+    val currentContentUpdateListener by rememberUpdatedState(contentUpdateListener)
 
     val updatedContent by rememberUpdatedState(content)
     LaunchedEffect(Unit) {
@@ -136,7 +140,11 @@ fun MarkdownBlock(
             .mapLatest { parseMarkdown(it) }
             .catch { it.printStackTrace() }
             .flowOn(Dispatchers.Default)
-            .collect { data = it }
+            .collect { parsed ->
+                val changed = parsed.content != data.content
+                data = parsed
+                if (changed) currentContentUpdateListener?.invoke()
+            }
     }
 
     CompositionLocalProvider(

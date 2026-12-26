@@ -21,6 +21,7 @@ enum class ReadAloudConfigOption {
     AndroidMediaControl,
     SystemMediaCompat,
     StreamAudio,
+    LoudnessBalance,
     SpeechAnalysisMode,
     SpeechAnalysisReasoningLevel,
     /** 归因口径：AI 拿不准时硬给一个人还是留空走默认音。 */
@@ -56,6 +57,7 @@ data class ReadAloudSettingsUiState(
     val readAloudAndroidMediaControl: Boolean = false,
     val readAloudSystemMediaCompat: Boolean = true,
     val readAloudStreamAudio: Boolean = false,
+    val readAloudLoudnessBalance: Boolean = false,
     val speechAnalysisMode: String = "rule",
     val speechAnalysisReasoningLevel: String = "",
     /** 归因口径，见 `SpeechAttributionStrictness.storageValue`；空串按默认档（必答）显示。 */

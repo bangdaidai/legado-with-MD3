@@ -7,6 +7,7 @@ import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.model.DEFAULT_HOME_DASHBOARD_SECTIONS
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomepageLayoutMode
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -22,6 +23,8 @@ data class HomeUiState(
     val recentBooks: ImmutableList<HomeRecentBookUi> = persistentListOf(),
     val bookNews: ImmutableList<HomeBookNewsUi> = persistentListOf(),
     val isBookNewsLoaded: Boolean = false,
+    val headerStyle: BookshelfHeaderStyle = BookshelfHeaderStyle.Hidden,
+    val headerBooks: ImmutableList<HomeRecentBookUi> = persistentListOf(),
     val selectedSourceSetUrl: String? = null,
     val layoutMode: HomepageLayoutMode = HomepageLayoutMode.Default,
     val visibleSections: ImmutableSet<HomeDashboardSection> =
@@ -29,10 +32,14 @@ data class HomeUiState(
     val latestBackup: HomeBackupUi? = null,
     val isBackupLoading: Boolean = true,
     val isBackupLoadError: Boolean = false,
+    @StringRes val backupLoadErrorRes: Int? = null,
     val isBackupActionRunning: Boolean = false,
     val activeDialog: HomeDialog? = null,
     val activeSheet: HomeSheet? = null,
-)
+) {
+    val hasBookshelfHeader: Boolean
+        get() = headerStyle != BookshelfHeaderStyle.Hidden && headerBooks.isNotEmpty()
+}
 
 @Stable
 data class HomeRecentBookUi(
@@ -63,13 +70,13 @@ data class HomeBackupUi(
 )
 
 sealed interface HomeIntent {
-    data object RecentBookClick : HomeIntent
     data class RecentHistoryBookClick(val bookUrl: String) : HomeIntent
     data class BookNewsBookClick(val bookUrl: String) : HomeIntent
     data object BookNewsRefreshClick : HomeIntent
     data class SelectSourceSet(val sourceUrl: String) : HomeIntent
     data class SetLayoutMode(val mode: HomepageLayoutMode) : HomeIntent
     data object DashboardSettingsClick : HomeIntent
+    data class SetHeaderStyle(val style: BookshelfHeaderStyle) : HomeIntent
     data class SetSectionVisible(
         val section: HomeDashboardSection,
         val visible: Boolean,
@@ -77,17 +84,7 @@ sealed interface HomeIntent {
     data object ReadingGoalClick : HomeIntent
     data class UpdateReadingGoal(val minutes: Int) : HomeIntent
     data object BackupClick : HomeIntent
-    data class BackupDestinationSelected(val destination: HomeBackupDestination) : HomeIntent
-    data class BackupDirectorySelected(
-        val destination: HomeBackupDestination,
-        val path: String,
-    ) : HomeIntent
-
     data object RestoreClick : HomeIntent
-    data object RestoreFromLocal : HomeIntent
-    data object RestoreFromNetwork : HomeIntent
-    data class RestoreLocalFileSelected(val uri: String) : HomeIntent
-    data object ConfirmRestore : HomeIntent
     data object BackupSettingsClick : HomeIntent
     data object RetryBackupInfo : HomeIntent
     data object DismissDialog : HomeIntent
@@ -97,37 +94,14 @@ sealed interface HomeIntent {
 sealed interface HomeEffect {
     data class OpenBook(val book: Book) : HomeEffect
     data object OpenBackupSettings : HomeEffect
-    data class SelectBackupDirectory(
-        val destination: HomeBackupDestination,
-    ) : HomeEffect
-
-    data class RequestBackupStoragePermission(
-        val destination: HomeBackupDestination,
-        val path: String,
-    ) : HomeEffect
-
-    data object SelectRestoreFile : HomeEffect
-    data class ShowMessage(
-        @param:StringRes val messageRes: Int,
-        val detail: String? = null,
-    ) : HomeEffect
 }
 
 @Stable
 sealed interface HomeDialog {
     data class SetReadingGoal(val currentMinutes: Int) : HomeDialog
-    data class ConfirmRestore(val backupName: String) : HomeDialog
 }
 
 @Stable
 sealed interface HomeSheet {
     data object DashboardSettings : HomeSheet
-    data object BackupOptions : HomeSheet
-    data object RestoreOptions : HomeSheet
-}
-
-enum class HomeBackupDestination(val mode: String) {
-    Local("local"),
-    WebDav("webdav"),
-    LocalAndWebDav("both"),
 }

@@ -7,6 +7,20 @@ import org.junit.Test
 class SpeechVoiceRouterTest {
 
     @Test
+    fun `empty playback queue uses selected cloud engine and speaker`() {
+        val routed = SpeechVoiceRouter.route(
+            cue = null,
+            supportedEngineTypes = setOf(ReadAloudVoice.ENGINE_HTTP, ReadAloudVoice.ENGINE_SYSTEM, ReadAloudVoice.ENGINE_CLOUD),
+            defaultRoute = SpeechEngineRoute(ReadAloudVoice.ENGINE_CLOUD, "mimo-engine", "冰糖"),
+        )
+
+        assertEquals(ReadAloudVoice.ENGINE_CLOUD, routed.effectiveVoice?.engineType)
+        assertEquals("mimo-engine", routed.effectiveVoice?.engineId)
+        assertEquals("冰糖", routed.effectiveVoice?.speakerId)
+        assertEquals(SpeechVoiceStatus.Applied, routed.status)
+    }
+
+    @Test
     fun `missing source skips entire voice and chooses executable fallback`() {
         val missing = voice("missing-source", ReadAloudVoice.ENGINE_HTTP).copy(speakerId = "tone-A")
         val fallback = voice("existing-source", ReadAloudVoice.ENGINE_HTTP).copy(speakerId = "tone-B")
@@ -16,8 +30,8 @@ class SpeechVoiceRouterTest {
             defaultRoute = SpeechEngineRoute(ReadAloudVoice.ENGINE_HTTP, "default"),
             isExecutable = { it.engineId != missing.engineId },
         )
-        assertEquals(fallback, routed.voice)
-        assertTrue(routed.usedFallback)
+        assertEquals(fallback, routed.effectiveVoice)
+        assertEquals(SpeechVoiceStatus.FellBack, routed.status)
     }
 
     @Test

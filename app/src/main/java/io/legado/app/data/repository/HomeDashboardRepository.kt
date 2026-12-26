@@ -7,6 +7,7 @@ import io.legado.app.domain.model.DEFAULT_HOME_DASHBOARD_SECTIONS
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomepageLayoutMode
 import io.legado.app.domain.model.HomeReadingBook
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -44,6 +45,7 @@ class HomeDashboardRepository(
                     origin = row.origin,
                     coverPath = coverPath,
                     chapterTitle = row.chapterTitle,
+                    isPrivate = row.isPrivate,
                     chapterProgress = if (
                         row.totalChapterNum != null &&
                         row.totalChapterNum > 0 &&
@@ -83,6 +85,12 @@ class HomeDashboardRepository(
             HomepageLayoutMode.Default.storageValue,
         )
 
+    override fun observeHeaderStyle(): Flow<BookshelfHeaderStyle> =
+        localPreferencesRepository.getString(
+            LocalPreferencesKeys.HOME_HEADER_STYLE.name,
+            BookshelfHeaderStyle.Hidden.storageValue,
+        ).map(BookshelfHeaderStyle::fromStorage)
+
     override suspend fun updateDailyGoal(minutes: Int) {
         localPreferencesRepository.updatePreference(
             LocalPreferencesKeys.DAILY_READING_GOAL_MINUTES,
@@ -110,6 +118,13 @@ class HomeDashboardRepository(
             HomeDashboardSection.entries
                 .filter(sections::contains)
                 .joinToString(",") { it.storageValue },
+        )
+    }
+
+    override suspend fun updateHeaderStyle(style: BookshelfHeaderStyle) {
+        localPreferencesRepository.putString(
+            LocalPreferencesKeys.HOME_HEADER_STYLE.name,
+            style.storageValue,
         )
     }
 }

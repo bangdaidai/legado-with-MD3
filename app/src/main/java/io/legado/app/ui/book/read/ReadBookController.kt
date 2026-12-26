@@ -1,6 +1,6 @@
 package io.legado.app.ui.book.read
 
-import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.SearchManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -13,11 +13,13 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.script.rhino.runScriptWithContext
 import io.legado.app.BuildConfig
@@ -25,7 +27,6 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookType
 import io.legado.app.data.appDb
-import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.repository.HighlightRuleRepository
 import io.legado.app.feature.reader.core.gesture.ReaderTapAction
 import io.legado.app.feature.reader.core.model.ReaderElement
@@ -60,6 +61,7 @@ import io.legado.app.feature.reader.legacy.paginateLegacyReaderChapterSafely
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.help.TTS
+import io.legado.app.help.book.ChapterCacheTheme
 import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadStyleResolver
@@ -94,7 +96,6 @@ import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.longToastOnUi
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.sendToClip
-import io.legado.app.utils.setLightStatusBar
 import io.legado.app.utils.share
 import io.legado.app.utils.sysScreenOffTime
 import io.legado.app.utils.throttle
@@ -134,6 +135,7 @@ class ReadBookController(
      * 空表示「最后读过的那本」（朗读通知的进入方式），此时不设闸门。
      */
     private val routeBookUrl: String? = null,
+    private val canControlSystemBars: (ReadBookRouteHost) -> Boolean = { true },
 ) : ReadBookRouteHost,
     ReadBookInputHandler,
     ReadBook.ReaderRenderCallback {
@@ -165,18 +167,21 @@ class ReadBookController(
     }
     private val readerImageLoads = ConcurrentHashMap<String, Deferred<android.graphics.Bitmap?>>()
     private val readerImageGenerations = ConcurrentHashMap<String, Long>()
+    private var lastImageRefreshGeneration = 0L
     private var readerImageLoadJob = SupervisorJob()
     private val readerImageRefreshMutex = Mutex()
     private var readerChapterInputPublishJob: Job? = null
+    private val themeRefresh = ReaderThemeRefresh(activity.lifecycleScope)
+    private var inlineImageRefreshJob: Job? = null
 
     private fun readerImageCacheKey(
         element: ReaderElement.Image,
         generation: Long = readerImageGenerations[element.source] ?: 0L,
-    ): String =
-        ReaderImageCachePolicy.withGeneration(
-            ReaderImageCachePolicy.key(element),
-            generation,
-        )
+        fingerprint: String? = ReadBook.chapterThemeFingerprint,
+    ): String {
+        val key = ReaderImageCachePolicy.withGeneration(ReaderImageCachePolicy.key(element), generation)
+        return if (fingerprint != null && ChapterCacheTheme.isHttpImage(element.source)) "$key|theme=$fingerprint" else key
+    }
 
     fun cachedReaderImage(element: ReaderElement.Image): android.graphics.Bitmap? =
         readerImageCache.get(readerImageCacheKey(element))?.takeUnless(android.graphics.Bitmap::isRecycled)
@@ -204,40 +209,32 @@ class ReadBookController(
     private suspend fun replaceReaderImages(sources: Set<String>) =
         readerImageRefreshMutex.withLock {
             if (sources.isEmpty()) return@withLock
-            val targetGenerations = sources.associateWith { source ->
-                (readerImageGenerations[source] ?: 0L) + 1L
-        }
+            // A superseded refresh may have decoded a bitmap without publishing its generation.
+            val generation = ++lastImageRefreshGeneration
             val elementsBySource = directReaderPages
                 .asSequence()
                 .flatMap { page ->
                     page.elements.asSequence().filterIsInstance<ReaderElement.Image>()
                 }
-                .filter { it.source in targetGenerations }
+                .filter { it.source in sources }
                 .distinctBy { element ->
                     "${element.source}|${element.bounds.width.toInt()}|${element.bounds.height.toInt()}"
                 }
                 .groupBy(ReaderElement.Image::source)
             val readySources = buildSet {
                 elementsBySource.forEach { (source, elements) ->
-                    val generation = targetGenerations.getValue(source)
                     val allLoaded = elements.all { element ->
-                        loadReaderImage(element, readerImageCacheKey(element, generation))
+                        loadReaderImage(element, generation)
                             ?.takeUnless(ImageProvider::isErrorBitmap) != null
                     }
                     if (allLoaded) {
                         add(source)
-                    } else {
-                        // 目标 generation 还没发布：留着错误占位图，后续刷新会直接复用
-                        // 它而不再重试，所以整代撤掉
-                        elements.forEach { element ->
-                            readerImageCache.remove(readerImageCacheKey(element, generation))
-                        }
                     }
                 }
             }
             if (readySources.isEmpty()) return@withLock
             readySources.forEach { source ->
-                readerImageGenerations[source] = targetGenerations.getValue(source)
+                readerImageGenerations[source] = generation
             }
         val revisionSalt = System.nanoTime()
         var changed = false
@@ -253,12 +250,12 @@ class ReadBookController(
     }
 
     /**
-     * Theme-style selection path, mirroring the legacy View's `[1, 2, 5]`: re-fetch the inline
-     * images of the current window, then reload the chapter so the new style's colors and page
-     * geometry replace the old ones. [replaceReaderImages] publishes the replacement bitmaps
-     * before the affected pages are invalidated, so no placeholder frame is shown.
+     * 刷新当前窗口的内联图片回显。
+     *
+     * 高亮规则的日夜色由排版侧按 [ReadStyleResolver] 的当前模式解析，
+     * 这里只负责把替换掉的位图在页面作废前发布出去：先换图再重排，避免出现占位帧。
      */
-    private fun refreshInlineImagesThenReload() {
+    private suspend fun refreshVisibleInlineImages(isCurrent: () -> Boolean = { true }) {
         val sources = _readerPageWindow.value
             .let { window ->
                 listOfNotNull(
@@ -273,35 +270,68 @@ class ReadBookController(
             .filterIsInstance<ReaderElement.Image>()
             .map(ReaderElement.Image::source)
             .toSet()
-        activity.lifecycleScope.launch {
-            if (sources.isNotEmpty()) {
-                replaceReaderImages(viewModel.refreshImageFiles(sources))
+        if (sources.isNotEmpty()) {
+            val refreshed = viewModel.refreshImageFiles(sources)
+            if (isCurrent()) replaceReaderImages(refreshed)
+        }
+    }
+
+    private fun refreshInlineImagesThenReload() {
+        inlineImageRefreshJob?.cancel()
+        inlineImageRefreshJob = activity.lifecycleScope.launch {
+            refreshVisibleInlineImages()
+            if (viewModel.isInitFinish) ReadBook.relayoutContent()
+        }
+    }
+
+    private fun scheduleThemeRefresh(forceImages: Boolean = false): Boolean {
+        val book = ReadBook.book ?: return false
+        val source = ReadBook.bookSource
+        val fingerprint = ChapterCacheTheme.current(source)?.fingerprint
+        if (fingerprint == null) {
+            themeRefresh.cancel()
+            return false
+        }
+        fun isCurrent() = ReadBook.book?.bookUrl == book.bookUrl &&
+            ReadBook.bookSource?.bookSourceUrl == source?.bookSourceUrl &&
+            ChapterCacheTheme.current(ReadBook.bookSource)?.fingerprint == fingerprint
+
+        return themeRefresh.schedule(book.bookUrl, fingerprint, ReadBook.chapterThemeFingerprint, forceImages) {
+            if (!isCurrent()) return@schedule
+            refreshVisibleInlineImages(::isCurrent)
+            if (!isCurrent()) return@schedule
+            if (ReadBook.invalidateChapterThemeIfChanged()) rebuildDirectReaderPages()
+            if (viewModel.isInitFinish) {
+                ReadBook.loadContent(resetPageOffset = false, preserveReadAloudPosition = true)
             }
-            if (viewModel.isInitFinish) ReadBook.loadContent(resetPageOffset = false)
         }
     }
 
     /** Android image capability used by the Compose Canvas renderer. */
     suspend fun loadReaderImage(element: ReaderElement.Image): android.graphics.Bitmap? {
-        return loadReaderImage(element, readerImageCacheKey(element))
+        return loadReaderImage(element, readerImageGenerations[element.source] ?: 0L)
     }
 
     private suspend fun loadReaderImage(
         element: ReaderElement.Image,
-        key: String,
+        generation: Long,
     ): android.graphics.Bitmap? {
+        val book = ReadBook.book ?: return null
+        val source = ReadBook.bookSource
+        val theme = ChapterCacheTheme.forImage(source, element.source)
+        val key = readerImageCacheKey(element, generation, theme?.fingerprint)
         readerImageCache.get(key)?.takeUnless(android.graphics.Bitmap::isRecycled)
             ?.let { return it }
         val candidate = CoroutineScope(readerImageLoadJob + IO).async(start = CoroutineStart.LAZY) {
-            readerImageCache.get(key)?.takeUnless(android.graphics.Bitmap::isRecycled) ?: ReadBook.book?.let { book ->
-                ImageProvider.getImage(
-                    book = book,
-                    src = element.source,
-                    width = element.bounds.width.toInt().coerceAtLeast(1),
-                    height = element.bounds.height.toInt().coerceAtLeast(1),
-                ).takeUnless(android.graphics.Bitmap::isRecycled)?.also { bitmap ->
-                    readerImageCache.put(key, bitmap)
-                }
+            readerImageCache.get(key)?.takeUnless(android.graphics.Bitmap::isRecycled) ?: ImageProvider.loadReaderBitmap(
+                book = book,
+                bookSource = source,
+                src = element.source,
+                width = element.bounds.width.toInt().coerceAtLeast(1),
+                height = element.bounds.height.toInt().coerceAtLeast(1),
+                theme = theme,
+            ).takeUnless(android.graphics.Bitmap::isRecycled)?.also { bitmap ->
+                if (theme == null || !ImageProvider.isErrorBitmap(bitmap)) readerImageCache.put(key, bitmap)
             }
         }
         val shared = readerImageLoads.putIfAbsent(key, candidate) ?: candidate.also { created ->
@@ -494,6 +524,7 @@ class ReadBookController(
     private val popupAction by lazy { PopupAction(activity) }
     private var screenTimeOut: Long = 0
     private var appliedDarkTheme: Boolean? = null
+    private var appliedReadTheme: ReadStyleResolver.ReadStyleMode? = null
     private val originalRequestedOrientation = activity.requestedOrientation
     private val originalScreenBrightness = activity.window.attributes.screenBrightness
     private val originalKeepScreenOn =
@@ -585,6 +616,10 @@ class ReadBookController(
     }
 
     fun onComposeRendererDetached() {
+        themeRefresh.cancel()
+        inlineImageRefreshJob?.cancel()
+        readerBackgroundLoadJob?.cancel()
+        readerBackgroundLoadGeneration++
         ReadBook.unregisterRender(this)
         readerChapterInputPublishJob?.cancel()
         readerChapterInputPublishJob = null
@@ -1843,10 +1878,15 @@ class ReadBookController(
     }
 
     fun onAppThemeChanged(isDarkTheme: Boolean) {
+        val currentReadTheme = ReadStyleResolver.currentMode(isDarkTheme)
         if (
             appliedDarkTheme == isDarkTheme &&
-            ReadSessionState.isDarkThemeOverride == isDarkTheme
-        ) return
+            ReadSessionState.isDarkThemeOverride == isDarkTheme &&
+            appliedReadTheme == currentReadTheme
+        ) {
+            scheduleThemeRefresh()
+            return
+        }
         val startedAt = System.nanoTime()
         val previous = ReadSessionState.isDarkThemeOverride
         // ToggleDayNight installs the target override before DataStore publishes the app
@@ -1854,14 +1894,17 @@ class ReadBookController(
         // colors. Restore the last applied mode briefly to obtain the source colors for
         // any already-rendered pages, then apply the target mode atomically.
         val sourceMode = appliedDarkTheme ?: previous
-        val modeChanged = appliedDarkTheme != null && appliedDarkTheme != isDarkTheme
+        val modeChanged = appliedReadTheme != null && appliedReadTheme != currentReadTheme
         if (sourceMode != null) ReadSessionState.isDarkThemeOverride = sourceMode
         val oldTextColor = ReadBookConfig.textColor
         val oldTitleColor = ReadBookConfig.resolvedTitleColor.takeIf { it != 0 } ?: oldTextColor
         val oldShadowColor = ReadBookConfig.textShadowColor
         val oldPageUnderlineColor = ReadBookConfig.underlineColor
         appliedDarkTheme = isDarkTheme
+        appliedReadTheme = currentReadTheme
         ReadSessionState.isDarkThemeOverride = isDarkTheme
+        // 系统换色不会写入排版偏好，需在阅读会话采用新模式后刷新朗读高亮和设置快照。
+        viewModel.onReaderThemeApplied()
         val newTextColor = ReadBookConfig.textColor
         val newTitleColor = ReadBookConfig.resolvedTitleColor.takeIf { it != 0 } ?: newTextColor
         val newShadowColor = ReadBookConfig.textShadowColor
@@ -1883,7 +1926,12 @@ class ReadBookController(
             }) {
             val salt = 31L * isDarkTheme.hashCode() + colorChange.hashCode()
             directReaderPages = directReaderPages.map { it.remapThemeColors(colorChange, salt) }
-            directReaderPageIndex?.let(::publishDirectReaderWindow)
+        }
+        // 页眉页脚及高亮规则可以独立换色，即使正文同色也要重发页面。
+        directReaderPageIndex?.let(::publishDirectReaderWindow)
+        if (directReaderPaginationEnvironmentKey != null) {
+            // 首次附着时视口也可能先于主题就绪，已启动的分页需按新配色校验。
+            publishReaderPageWindow()
         }
         layoutController.viewport.value?.let { viewport ->
             updateComposeReaderBackground(viewport.widthPx, viewport.heightPx)
@@ -1894,6 +1942,9 @@ class ReadBookController(
         // java.getThemeConfig() 产出与主题相关的图片），而不是因为清了解码缓存。
         // Compose 不重建 Activity，这里走与样式方案切换相同的路径：
         // 重下当前窗口图片 → 替换位图 → loadContent(false) 重新处理正文并重排。
+        if (!scheduleThemeRefresh(forceImages = modeChanged) && modeChanged) {
+            refreshInlineImagesThenReload()
+        }
         if (modeChanged) {
             // 正文/标题/文字阴影/页底下划线四类色已经在上面原地改过，页面背景和九宫格底图是绘制期
             // 取的，都不必重排。剩下的『排版期才按日夜解析一次、烧进页里』的那些：高亮规则的
@@ -1904,7 +1955,6 @@ class ReadBookController(
             // 当前章与邻章都会按新模式重排，旧页仍留在表上撑画面，不会闪加载页。
             val nightTheme = ReadStyleResolver.isNightTheme()
             if (directReaderPagesNightTheme != nightTheme) rebuildDirectReaderPages()
-            refreshInlineImagesThenReload()
         }
         upSystemUiVisibility()
         LogUtils.d(
@@ -1916,6 +1966,7 @@ class ReadBookController(
 
     fun clearAppThemeOverride() {
         appliedDarkTheme = null
+        appliedReadTheme = null
         ReadSessionState.isDarkThemeOverride = null
     }
 
@@ -1945,7 +1996,6 @@ class ReadBookController(
         stopAutoPage()
         unregisterTimeBatteryReceiver()
         networkChangedListener.unRegister()
-        upSystemUiVisibility()
         if (!BuildConfig.DEBUG) Backup.autoBack(activity)
     }
 
@@ -1956,47 +2006,21 @@ class ReadBookController(
         onClose?.invoke() ?: activity.finish()
     }
 
-    @SuppressLint("WrongConstant")
     override fun upSystemUiVisibility(isInMultiWindow: Boolean, toolBarHide: Boolean) {
-        val window = activity.window
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.run {
-                if (toolBarHide && ReadBookConfig.hideNavigationBar) {
-                    hide(WindowInsets.Type.navigationBars())
-                } else {
-                    show(WindowInsets.Type.navigationBars())
-                }
-                if (toolBarHide && ReadBookConfig.hideStatusBar) {
-                    hide(WindowInsets.Type.statusBars())
-                } else {
-                    show(WindowInsets.Type.statusBars())
-                }
-            }
-        }
-
-        // Legacy flags
-        var flag = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_IMMERSIVE
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
-        if (!isInMultiWindow) {
-            flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        }
-        if (ReadBookConfig.hideNavigationBar) {
-            flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            if (toolBarHide) {
-                flag = flag or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            }
-        }
-        if (ReadBookConfig.hideStatusBar && toolBarHide) {
-            flag = flag or View.SYSTEM_UI_FLAG_FULLSCREEN
-        }
-        window.decorView.systemUiVisibility = flag
-
-        if (toolBarHide) {
-            activity.setLightStatusBar(ReadBookConfig.durConfig.curStatusIconDark())
+        if (!canControlSystemBars(this)) return
+        val lightStatusBar = if (toolBarHide) {
+            ReadBookConfig.durConfig.curStatusIconDark()
         } else {
-            activity.setLightStatusBar(ColorUtils.isColorLight(ReadBookConfig.resolvedMenuBgColor))
+            ColorUtils.isColorLight(ReadBookConfig.resolvedMenuBgColor)
         }
+        applyReaderSystemBars(
+            activity = activity,
+            isInMultiWindow = isInMultiWindow,
+            toolBarHide = toolBarHide,
+            hideStatusBar = ReadBookConfig.hideStatusBar,
+            hideNavigationBar = ReadBookConfig.hideNavigationBar,
+            lightStatusBar = lightStatusBar,
+        )
     }
 
     fun screenOffTimerStart() {
@@ -2469,6 +2493,7 @@ class ReadBookController(
                         contentPaddingBottomPx = viewport.contentPadding.bottom,
                     )
                 }
+                val themeRefreshScheduled = scheduleThemeRefresh(forceImages = refreshInlineImages)
                 effect.actions.forEach { action ->
                     when (action) {
                         ConfigUpdateAction.UpdateSystemUi -> upSystemUiVisibility()
@@ -2478,14 +2503,13 @@ class ReadBookController(
                         ConfigUpdateAction.UpdatePageSlopSquare,
                         ConfigUpdateAction.RefreshInlineImages -> Unit
 
-                        // 带 RefreshInlineImages 的路径（样式方案/预设切换）由
-                        // refreshInlineImagesThenReload() 在图片替换完成后统一重载，避免两次重排。
+                        // 图片刷新路径在位图替换后统一重载。
                         ConfigUpdateAction.ReloadContent -> if (
-                            !refreshInlineImages && viewModel.isInitFinish
+                            !refreshInlineImages && !themeRefreshScheduled && viewModel.isInitFinish
                         ) {
                             ReadBook.loadContent(resetPageOffset = false)
                         }
-                        ConfigUpdateAction.RelayoutContent -> if (viewModel.isInitFinish) {
+                        ConfigUpdateAction.RelayoutContent -> if (!themeRefreshScheduled && viewModel.isInitFinish) {
                             layoutController.requestRelayout()
                         }
                         ConfigUpdateAction.UpdateContent -> Unit
@@ -2504,8 +2528,10 @@ class ReadBookController(
                         ConfigUpdateAction.UpdatePageAnim -> Unit
                     }
                 }
-                if (refreshInlineImages) refreshInlineImagesThenReload()
-                if (!refreshInlineImages && effect.actions.any(ConfigUpdateAction::invalidatesDirectReaderPages)) {
+                if (refreshInlineImages && !themeRefreshScheduled) refreshInlineImagesThenReload()
+                if (!refreshInlineImages && !themeRefreshScheduled &&
+                    effect.actions.any(ConfigUpdateAction::invalidatesDirectReaderPages)
+                ) {
                     rebuildDirectReaderPages()
                 }
             }
@@ -2631,12 +2657,6 @@ class ReadBookController(
                 pendingSearchNavigation = null
                 searchSelection = null
                 directReaderPageIndex?.let(::publishDirectReaderWindow)
-            }
-
-            is ReadBookEffect.SyncBookProgress -> {
-                viewModel.onIntent(ReadBookIntent.ShowDialog(
-                    ReadBookDialog.SureSyncProgress(BookProgress(effect.book))
-                ))
             }
 
             is ReadBookEffect.ShowConfirmSkipToChapter -> {
@@ -3447,3 +3467,67 @@ data class SelectionMenuConfigItem(
     val enabled: Boolean? = null,
     val showState: Int? = null
 )
+
+/**
+ * 将阅读器系统栏显隐与状态栏/导航栏图标明暗应用到宿主窗口。
+ *
+ * API 30+ 仅走 [WindowInsetsControllerCompat]，不再回写已废弃的 `decorView.systemUiVisibility`，
+ * 避免在 edge-to-edge 窗口上残留 `IMMERSIVE_STICKY` 或覆盖 `APPEARANCE_LIGHT_STATUS_BARS`。
+ * 阅读器按当前阅读背景计算同一图标明暗，并同时应用到状态栏与导航栏，避免导航栏残留外壳图标色。
+ */
+internal fun applyReaderSystemBars(
+    activity: Activity,
+    isInMultiWindow: Boolean,
+    toolBarHide: Boolean,
+    hideStatusBar: Boolean,
+    hideNavigationBar: Boolean,
+    lightStatusBar: Boolean,
+) {
+    val window = activity.window
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val hideAny = toolBarHide && (hideStatusBar || hideNavigationBar)
+        controller.systemBarsBehavior = if (hideAny) {
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        }
+        if (toolBarHide && hideNavigationBar) {
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.navigationBars())
+        }
+        if (toolBarHide && hideStatusBar) {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
+        controller.isAppearanceLightStatusBars = lightStatusBar
+        controller.isAppearanceLightNavigationBars = lightStatusBar
+        return
+    }
+
+    @Suppress("DEPRECATION")
+    run {
+        var flag = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_IMMERSIVE
+            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        if (!isInMultiWindow) {
+            flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        }
+        if (hideNavigationBar) {
+            flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            if (toolBarHide) {
+                flag = flag or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            }
+        }
+        if (hideStatusBar && toolBarHide) {
+            flag = flag or View.SYSTEM_UI_FLAG_FULLSCREEN
+        }
+        window.decorView.systemUiVisibility = flag
+    }
+    WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = lightStatusBar
+        isAppearanceLightNavigationBars = lightStatusBar
+    }
+}

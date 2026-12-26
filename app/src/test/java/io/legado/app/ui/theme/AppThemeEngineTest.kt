@@ -1,6 +1,7 @@
 package io.legado.app.ui.theme
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -33,12 +34,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -49,12 +52,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.switch.CouiSwitchDefaults
 import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiPresets
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.ProvideCouiTopAppBarBlur
 import io.legado.app.R
+import io.legado.app.base.windowBackgroundColor
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.ThemeSettings
@@ -66,6 +73,7 @@ import io.legado.app.ui.config.themeConfig.ThemeConfigUiState
 import io.legado.app.ui.widget.components.AppRadioButton
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppSlider
+import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.checkBox.AppCheckbox
 import io.legado.app.ui.widget.components.coui.CouiGlassScrollBehavior
@@ -83,6 +91,7 @@ import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarScrollBehavior
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarAnimatedActionButton
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -92,6 +101,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
@@ -427,6 +437,49 @@ class AppThemeEngineTest {
 
     @Test
     @Config(sdk = [34])
+    fun couiSingleLineSwitchFitsTheRowAndSupportsTapAndDrag() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        val checked = mutableStateOf(false)
+        val changes = mutableListOf<Boolean>()
+        compose.setContent {
+            AppTheme(AppUiConfiguration(appShell = AppShellSettings(composeEngine = "coui"))) {
+                SwitchSettingItem("Reading hints", checked = checked.value) {
+                    checked.value = it
+                    changes += it
+                }
+            }
+        }
+
+        val row = compose.onNodeWithText("Reading hints")
+        row.assertHeightIsEqualTo(CouiPageDefaults.rowMinHeight).assertIsOff()
+        row.performClick().assertIsOn()
+        val (rowPadding, halfSwitchWidth) = with(compose.density) {
+            CouiPageDefaults.rowPadding.toPx() to CouiSwitchDefaults.width.toPx() / 2f
+        }
+        row.performTouchInput { click(Offset(rowPadding, centerY)) }.assertIsOff()
+        row.performTouchInput {
+            click(Offset(width - rowPadding - halfSwitchWidth, centerY))
+        }.assertIsOn()
+
+        // The native switch uses Android spring animations for both toggles and drags.
+        val mainLooper = shadowOf(Looper.getMainLooper())
+        val settleTime = Duration.ofMillis(600)
+        mainLooper.idleFor(settleTime)
+        row.performTouchInput {
+            down(Offset(width - rowPadding - halfSwitchWidth, centerY))
+            moveBy(Offset(-halfSwitchWidth, 0f))
+        }
+        mainLooper.idleFor(settleTime)
+        row.performTouchInput { up() }
+        mainLooper.idleFor(settleTime)
+        row.assertIsOff()
+        compose.runOnIdle {
+            assertEquals(listOf(true, false, true, false), changes)
+        }
+    }
+
+    @Test
+    @Config(sdk = [34])
     fun couiSettingsPreserveControlSemanticsAndCommitCallbacks() {
         RuntimeEnvironment.getApplication().injectAsAppCtx()
         val checked = mutableStateOf(false)
@@ -694,5 +747,153 @@ class AppThemeEngineTest {
             off.assertIsNotSelected()
         }
         compose.runOnIdle { assertEquals(2, clicks) }
+    }
+
+    @Test
+    fun transparentMaterialContentKeepsAnOpaqueWindow() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        val dark = mutableStateOf(false)
+        var windowColor = Color.Unspecified
+        var contentColor = Color.Unspecified
+        compose.setContent {
+            AppTheme(
+                configuration = AppUiConfiguration(
+                    theme = ThemeSettings(appTheme = "13", isPureBlack = true),
+                    isSystemDarkTheme = dark.value,
+                ),
+                applyBackground = false,
+            ) {
+                val color = windowBackgroundColor()
+                val background = LegadoTheme.colorScheme.background
+                SideEffect {
+                    windowColor = color
+                    contentColor = background
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(Color.Transparent, contentColor)
+            assertEquals(1f, windowColor.alpha, 0f)
+            assertTrue(windowColor != Color.Black)
+            dark.value = true
+        }
+        compose.runOnIdle {
+            assertEquals(Color.Transparent, contentColor)
+            assertEquals(Color.Black, windowColor)
+        }
+    }
+
+    @Test
+    fun transparentThemeUsesMiuixSurfaceForTheWindow() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        val configuration = mutableStateOf(
+            AppUiConfiguration(
+                appShell = AppShellSettings(composeEngine = "miuix"),
+                theme = ThemeSettings(appTheme = "13"),
+            )
+        )
+        var windowColor = Color.Unspecified
+        var surface = Color.Unspecified
+        compose.setContent {
+            AppTheme(configuration.value, applyBackground = false) {
+                val color = windowBackgroundColor()
+                val miuixSurface = MiuixTheme.colorScheme.surface
+                SideEffect {
+                    windowColor = color
+                    surface = miuixSurface
+                }
+            }
+        }
+
+        for (monet in listOf(false, true)) {
+            for (dark in listOf(false, true)) {
+                compose.runOnIdle {
+                    configuration.value = configuration.value.copy(
+                        isSystemDarkTheme = dark,
+                        theme = ThemeSettings(appTheme = "13", useMiuixMonet = monet),
+                    )
+                }
+                compose.runOnIdle {
+                    assertEquals(1f, surface.alpha, 0f)
+                    assertEquals("monet=$monet dark=$dark", surface, windowColor)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun miuixAppliesMonochromeEInkPaletteAndDisablesGlassOverlay() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        val isDark = mutableStateOf(false)
+        val eInkGlobal = mutableStateOf(true)
+        var miuixPrimary = Color.Unspecified
+        var legadoPrimary = Color.Unspecified
+        var legadoOutlineVariant = Color.Unspecified
+        var overrideMiuixPrimary = Color.Unspecified
+        var hasPopupHost = true
+        var hasBackdrop = true
+        var hasGlassOverlay = true
+
+        compose.setContent {
+            AppTheme(
+                AppUiConfiguration(
+                    appShell = AppShellSettings(
+                        composeEngine = "miuix",
+                        eInkGlobalMode = eInkGlobal.value,
+                        themeMode = if (isDark.value) "2" else "1",
+                    ),
+                    theme = ThemeSettings(
+                        appTheme = if (eInkGlobal.value) "0" else "4",
+                        useMiuixMonet = true,
+                        useHyperOs4Components = true,
+                    ),
+                ),
+            ) {
+                val mPrimary = MiuixTheme.colorScheme.primary
+                val lPrimary = LegadoTheme.colorScheme.primary
+                val lOutlineVariant = LegadoTheme.colorScheme.outlineVariant
+                val popupHost = LocalHasMiuixPopupHost.current
+                val backdrop = LocalMiuixBarBackdrop.current
+                val glassOverlay = LocalAppGlassOverlay.current
+                SideEffect {
+                    miuixPrimary = mPrimary
+                    legadoPrimary = lPrimary
+                    legadoOutlineVariant = lOutlineVariant
+                    hasPopupHost = popupHost
+                    hasBackdrop = backdrop != null
+                    hasGlassOverlay = glassOverlay != null
+                }
+                ProvideColorSchemeOverride(
+                    lightColorScheme(primary = Color(0xFF1E88E5)),
+                    overrideIsDark = isDark.value,
+                ) {
+                    val overPrimary = MiuixTheme.colorScheme.primary
+                    SideEffect { overrideMiuixPrimary = overPrimary }
+                }
+            }
+        }
+
+        compose.runOnIdle {
+            assertEquals(Color.Black, miuixPrimary)
+            assertEquals(Color.Black, legadoPrimary)
+            assertEquals(Color.Black, legadoOutlineVariant)
+            assertEquals(Color.Black, overrideMiuixPrimary)
+            assertFalse(hasPopupHost)
+            assertFalse(hasBackdrop)
+            assertFalse(hasGlassOverlay)
+        }
+
+        compose.runOnIdle {
+            isDark.value = true
+            eInkGlobal.value = false // appTheme = "4" 单独开启电纸书主题
+        }
+        compose.runOnIdle {
+            assertEquals(Color.White, miuixPrimary)
+            assertEquals(Color.White, legadoPrimary)
+            assertEquals(Color.White, overrideMiuixPrimary)
+            assertFalse(hasPopupHost)
+            assertFalse(hasBackdrop)
+            assertFalse(hasGlassOverlay)
+        }
     }
 }

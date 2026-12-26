@@ -126,7 +126,7 @@ data class HighlightRule(
     /** 边框圆角（dp）：0 = 直角。色块填充跟随同一个圆角，色块与描边才对得上。 */
     @ColumnInfo(defaultValue = "4")
     var borderRadius: Float = 4f,
-    /** 深色模式边框颜色：null 时由日间色反相派生。 */
+    /** 深色模式边框颜色：null = 跟随 [borderColor]。 */
     var borderColorNight: Int? = null,
 ) {
 
@@ -157,7 +157,7 @@ data class HighlightRule(
      * 一条规则在**指定阅读模式**下真正生效的四栏颜色。
      *
      * 深色那一栏为空就跟随浅色：老规则没有夜间色，读回来的颜色与加这个能力之前逐字节一致。
-     * 墨水屏走浅色那一套（白底），不要按系统深浅色误判成夜间。
+     * 调用方按当前阅读配色传入是否使用夜间色。
      */
     fun colorsFor(isNightTheme: Boolean): HighlightRuleColors {
         if (!isNightTheme) {

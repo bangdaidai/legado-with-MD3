@@ -244,6 +244,7 @@ object PreferKey {
     const val updateToVariant = "updateToVariant"
     const val autoCheckUpdateOnStart = "autoCheckUpdateOnStart"
     const val streamReadAloudAudio = "streamReadAloudAudio"
+    const val readAloudLoudnessBalance = "readAloudLoudnessBalance"
     const val pauseReadAloudWhilePhoneCalls = "pauseReadAloudWhilePhoneCalls"
     const val readAloudByMediaButton = "readAloudByMediaButton"
     const val showMangaUi = "showMangaUi"
@@ -396,6 +397,8 @@ object PreferKey {
     const val bookshelfTitleCenter = "bookshelfTitleCenter"
     const val bookshelfTitleMaxLines = "bookshelfTitleMaxLines"
     const val bookshelfCoverShadow = "bookshelfCoverShadow"
+    const val bookshelfDimensionalShelf = "bookshelfDimensionalShelf"
+    const val bookshelfHeaderStyle = "bookshelfHeaderStyle"
     const val bookshelfSearchActionDirectToSearch = "bookshelfSearchActionDirectToSearch"
     const val allowSameNameAuthorType = "allowSameNameAuthorType"
     const val bookshelfCardColor = "bookshelfCardColor"
@@ -427,6 +430,7 @@ object PreferKey {
     const val finishCurrentChapterAfterTimer = "finishCurrentChapterAfterTimer"
     const val isPredictiveBackEnabled = "isPredictiveBackEnabled"
     const val readerSharedElementEnabled = "readerSharedElementEnabled"
+    const val eInkGlobalMode = "eInkGlobalMode"
     const val readRecordDisplayMode = "readRecordDisplayMode"
     const val replaceSortMode = "desc"
     const val readBarStyle = "readBarStyle"
@@ -465,6 +469,9 @@ object PreferKey {
     const val readMenuBorderColor = "readMenuBorderColor"
     const val readMenuBorderColorNight = "readMenuBorderColorNight"
     const val readMenuCustomIcons = "readMenuCustomIcons"
+    const val titleBarButtons = "titleBarButtons"
+    const val bottomBarButtons = "bottomBarButtons"
+    const val titleBarActions = "titleBarActions"
     const val titleBarCustomIcons = "titleBarCustomIcons"
     const val titleBarIconPosition = "titleBarIconPosition"
     const val showTitleBarIcons = "showTitleBarIcons"
@@ -560,7 +567,6 @@ object PreferKey {
 
     // Lab
     const val labEnabled = "labEnabled"
-    const val labEInkDisplay = "labEInkDisplay"
     const val labEyeProtection = "labEyeProtection"
 
     // 简介角色提取规则

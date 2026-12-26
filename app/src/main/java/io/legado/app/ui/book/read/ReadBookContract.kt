@@ -346,8 +346,11 @@ data class ReadBookUiState(
     val readAloudSystemMediaCompat: Boolean = true,
     val readAloudAndroidMediaControl: Boolean = false,
     val readAloudStreamAudio: Boolean = false,
+    val readAloudLoudnessBalance: Boolean = false,
     val readAloudTtsFollowSys: Boolean = false,
     val readAloudTtsSpeechRate: Int = 10,
+    /** 当前朗读链路的最终播放倍率上限；系统 TTS 8.5×，HTTP/ExoPlayer 8.0×。 */
+    val readAloudMaxPlaybackSpeed: Float = 8.5f,
     val readAloudTtsTimer: Int = 0,
     /** 分钟定时到点后读完本章再停；只对分钟模式有意义。 */
     val readAloudFinishCurrentChapterAfterTimer: Boolean = false,
@@ -598,6 +601,8 @@ data class ReadBookInitRequest(
     val chapterChanged: Boolean = false,
     val chapterIndex: Int = -1,
     val chapterPos: Int = -1,
+    val recoveredChapter: io.legado.app.domain.model.RecoveryTarget? = null,
+    val recoveredDigest: String? = null,
 )
 
 /**
@@ -657,8 +662,8 @@ sealed interface ReadBookIntent {
     data class SetShowingSearchResult(val value: Boolean) : ReadBookIntent
     data class NavigateSearchResultByOffset(val offset: Int) : ReadBookIntent
     data class NavigateToSearchResult(val result: SearchResult, val index: Int) : ReadBookIntent
-    data object RestoreLastBookProgress : ReadBookIntent
-    data object KeepCurrentBookProgress : ReadBookIntent
+    data class RestoreLastBookProgress(val fromCapsule: Boolean = false) : ReadBookIntent
+    data class KeepCurrentBookProgress(val fromCapsule: Boolean = false) : ReadBookIntent
 
     // Read aloud
     data object ToggleReadAloud : ReadBookIntent
@@ -694,7 +699,11 @@ sealed interface ReadBookIntent {
     data class AddSourceAsNewBook(val book: Book, val toc: List<BookChapter>) : ReadBookIntent
 
     // Activity result intents
-    data class OpenChapterResult(val index: Int, val chapterPos: Int) : ReadBookIntent
+    data class OpenChapterResult(
+        val index: Int,
+        val chapterPos: Int,
+        val fromInternalLink: Boolean = false,
+    ) : ReadBookIntent
     data class SourceEditResult(val sourceUrl: String) : ReadBookIntent
     data class SourceEditHandled(val sourceUrl: String) : ReadBookIntent
     data object ReplaceRuleResult : ReadBookIntent
@@ -1008,6 +1017,17 @@ sealed interface ReadBookIntent {
     // Read aloud: 齿轮入口跳朗读设置整页；胶囊拖动仍由阅读器处理
     data object ShowReadAloudConfig : ReadBookIntent
     data class SetReadAloudCapsulePosition(val x: Float, val y: Float) : ReadBookIntent
+    data class SetReadAloudMediaButtonPerNext(val value: Boolean) : ReadBookIntent
+
+    /**
+     * 内容划分方式与配套标点集合，取值是
+     * [io.legado.app.domain.model.readaloud.ReadAloudContentSplitSetting.encode] 的编码。
+     */
+    data class SetReadAloudContentSplitMode(val value: String) : ReadBookIntent
+    data class SetReadAloudSystemMediaCompat(val value: Boolean) : ReadBookIntent
+    data class SetReadAloudAndroidMediaControl(val value: Boolean) : ReadBookIntent
+    data class SetReadAloudStreamAudio(val value: Boolean) : ReadBookIntent
+    data class SetReadAloudLoudnessBalance(val value: Boolean) : ReadBookIntent
     data object ReadAloudPrevParagraph : ReadBookIntent
     data object ReadAloudTogglePause : ReadBookIntent
     data object ReadAloudStop : ReadBookIntent
@@ -1266,7 +1286,6 @@ sealed interface ReadBookEffect {
     data object MenuSettingReplace : ReadBookEffect
     data class MenuTocRegex(val bookUrl: String, val tocRegex: String?) : ReadBookEffect
     data class MenuImageStyleChanged(val style: String) : ReadBookEffect
-    data class SyncBookProgress(val book: Book) : ReadBookEffect
 
     // Text action menu (needs Activity for View operations)
     data class TextActionAloudPosition(val chapterPosition: Int) : ReadBookEffect

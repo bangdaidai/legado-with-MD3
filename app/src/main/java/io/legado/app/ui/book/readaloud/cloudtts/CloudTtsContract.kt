@@ -28,6 +28,10 @@ data class CloudTtsUiState(
     val activeDialog: CloudTtsDialog? = null,
     val testing: Boolean = false,
     val discovering: Boolean = false,
+    val savingEngine: Boolean = false,
+    val savingVoice: Boolean = false,
+    val remoteSearchQuery: String? = null,
+    val selectedTab: CloudTtsTab = CloudTtsTab.Voices,
     /** 音色列表里正在试听的那条，用来给按钮加高亮 */
     val previewingVoiceId: String? = null,
     /** 添加音色预设弹窗里正在试听的那条候选音色 */
@@ -71,6 +75,8 @@ data class TtsEngineKey(
     val engineType: String,
     val engineId: String,
 )
+
+enum class CloudTtsTab { Voices, Engines }
 
 @Stable
 data class CloudTtsEngineItemUi(
@@ -154,6 +160,7 @@ data class CloudTtsEngineEditorUi(
     val appId: String = "",
     val model: String = "",
     val optionsJson: String = "{}",
+    val customVoicesText: String = "",
 )
 
 @Stable
@@ -166,6 +173,7 @@ data class TtsVoicePresetEditorUi(
     val voiceName: String = "",
     val gender: String = ReadAloudVoiceTraits.GENDER_UNKNOWN,
     val notes: String = "",
+    val selectedVoiceIds: ImmutableSet<String> = persistentSetOf(),
     val locale: String = "",
     val style: String = "",
     val role: String = "",
@@ -191,9 +199,12 @@ data class TtsVoicePresetEditorUi(
     val readonlyPreset: Boolean = false,
     /** 该音色在哪些声音池里（编辑对话框内选择，保存时同步成员关系） */
     val memberPools: ImmutableList<VoicePoolCheckUi> = persistentListOf(),
+    val supportsInstructions: Boolean = true,
+    val supportsMultiVoiceInput: Boolean = false,
 )
 
 sealed interface CloudTtsIntent {
+    data class SelectTab(val tab: CloudTtsTab) : CloudTtsIntent
     data class SetBookContext(val bookUrl: String?) : CloudTtsIntent
     data class OpenEngine(val engineType: String, val engineId: String) : CloudTtsIntent
     data object CloseEngine : CloudTtsIntent
@@ -260,7 +271,9 @@ sealed interface CloudTtsIntent {
     data object DismissVoiceEnginePicker : CloudTtsIntent
     data class SelectEngine(val engineType: String, val engineId: String) : CloudTtsIntent
     data object DiscoverVoices : CloudTtsIntent
+    data class SearchVoices(val query: String) : CloudTtsIntent
     data class SelectVoice(val id: String) : CloudTtsIntent
+    data class ToggleDiscoveredVoiceSelection(val id: String) : CloudTtsIntent
     data object TestEngine : CloudTtsIntent
     data object Preview : CloudTtsIntent
 

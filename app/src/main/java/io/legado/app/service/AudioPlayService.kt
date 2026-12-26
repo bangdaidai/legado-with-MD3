@@ -132,8 +132,9 @@ class AudioPlayService : BaseService(),
     private var upPlayProgressJob: Job? = null
     private var playSpeed: Float = 1f
     private var loudnessEnhancer: LoudnessEnhancer? = null
-    private var cover: Bitmap =
+    private val defaultCover: Bitmap =
         BitmapFactory.decodeResource(appCtx.resources, R.drawable.ic_launcher)!!
+    private var cover = defaultCover
 
     private var capsuleOverlayWindow: ReadAloudOverlayWindow? = null
 
@@ -149,18 +150,36 @@ class AudioPlayService : BaseService(),
         initBroadcastReceiver()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
         doDs()
+        loadCover()
+    }
+
+    private fun loadCover() {
+        val coverPath = AudioPlay.book?.getDisplayCover()
         execute {
             ImageLoader
-                .loadBitmap(this@AudioPlayService, AudioPlay.book?.getDisplayCover())
+                .loadBitmap(this@AudioPlayService, coverPath)
                 .submit()
                 .get()
         }.onSuccess {
-            if (it.width > 16 && it.height > 16) {
+            if (coverPath == AudioPlay.book?.getDisplayCover() && it.width > 16 && it.height > 16) {
                 cover = it
                 upMediaMetadata()
                 upAudioPlayNotification()
             }
         }
+    }
+
+    /** 在主线程同步丢弃旧源的播放器、地址和封面，避免旧服务稍后销毁新会话。 */
+    internal fun onSourceChanged() {
+        resetPlayback(keepPaused = AudioPlay.status == Status.PAUSE)
+        abandonFocus()
+        position = AudioPlay.durChapterPos
+        url = ""
+        cover = defaultCover
+        upMediaMetadata()
+        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+        upAudioPlayNotification()
+        loadCover()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -225,6 +244,8 @@ class AudioPlayService : BaseService(),
             wifiLock?.release()
         }
         isRun = false
+        url = ""
+        pause = true
         abandonFocus()
         exoPlayer.release()
         loudnessEnhancer?.release()
@@ -245,6 +266,8 @@ class AudioPlayService : BaseService(),
      */
     @SuppressLint("WakelockTimeout")
     private fun play() {
+        // 旧源发出的播放命令可能在换源完成后才送达
+        if (url.isEmpty()) return
         if (useWakeLock) {
             wakeLock.acquire()
             wifiLock?.acquire()
@@ -279,6 +302,24 @@ class AudioPlayService : BaseService(),
             AppLog.put("播放出错\n${it.localizedMessage}", it)
             toastOnUi("$url ${it.localizedMessage}")
             stopSelf()
+        }
+    }
+
+    /** 丢弃当前播放器状态：换源/停止时用，[keepPaused] 为 true 时不把状态改成 STOP。 */
+    private fun resetPlayback(keepPaused: Boolean = false) {
+        pause = true
+        needResumeOnAudioFocusGain = false
+        if (useWakeLock) {
+            if (wakeLock.isHeld) wakeLock.release()
+            wifiLock?.let { if (it.isHeld) it.release() }
+        }
+        upPlayProgressJob?.cancel()
+        exoPlayer.pause()
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        if (!keepPaused && AudioPlay.status != Status.STOP) {
+            AudioPlay.status = Status.STOP
+            postEvent(EventBus.AUDIO_STATE, Status.STOP)
         }
     }
 

@@ -2384,3 +2384,97 @@ internal fun HighlightRulePreview(
         }
     }
 }
+
+@Composable
+private fun NineSliceSlider(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+) {
+    TinySliderSettingItem(
+        title = title,
+        value = value,
+        // 四条线都能拉到 100%：图案不在正中间的图要把拉伸带整个推到一侧，
+        // 夹在 0.5 就会把图案从中间切断（交叉时的画法见 `ReaderNineSliceLayout.cells`）
+        valueRange = 0f..1f,
+        steps = 99,
+        stepSize = 0.01f,
+        showDecimal = true,
+        valueFormat = { String.format(Locale.ROOT, "%.2f", it) },
+        description = String.format(Locale.ROOT, "%.0f%%", value * 100f),
+        onValueChange = { onValueChange((it * 100).roundToInt() / 100f) },
+    )
+}
+
+private enum class NineSliceHandle { LEFT, RIGHT, TOP, BOTTOM }
+
+private data class NineSlicePreviewRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+) {
+    val right get() = left + width
+    val bottom get() = top + height
+}
+
+/** 预览的深浅色切换：两枚小卡，与「应用排版」那排同一个形状。 */
+@Composable
+private fun PreviewModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    NormalCard(
+        onClick = onClick,
+        containerColor = if (selected) {
+            LegadoTheme.colorScheme.secondaryContainer
+        } else {
+            LegadoTheme.colorScheme.surfaceContainerLow
+        },
+        cornerRadius = 8.dp,
+    ) {
+        AppText(
+            label,
+            style = LegadoTheme.typography.labelMedium,
+            color = if (selected) {
+                LegadoTheme.colorScheme.onSecondaryContainer
+            } else {
+                LegadoTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** 高亮编辑使用与当前正文一致的阅读配色。 */
+private fun currentReadModeIsNight(): Boolean =
+    ReadStyleResolver.currentMode() == ReadStyleResolver.ReadStyleMode.Night
+
+/** 取色器这一轮在改哪一栏的哪一套颜色。 */
+private enum class RuleColorTarget {
+    TextDay,
+    TextNight,
+    BgDay,
+    BgNight,
+    BorderDay,
+    BorderNight,
+    UnderlineDay,
+    UnderlineNight,
+}
+
+private fun nineSlicePreviewRect(
+    canvasWidth: Float,
+    canvasHeight: Float,
+    bitmapWidth: Float,
+    bitmapHeight: Float,
+): NineSlicePreviewRect {
+    val imageAspect = bitmapWidth / bitmapHeight
+    return if (imageAspect > canvasWidth / canvasHeight) {
+        val height = canvasWidth / imageAspect
+        NineSlicePreviewRect(0f, (canvasHeight - height) / 2f, canvasWidth, height)
+    } else {
+        val width = canvasHeight * imageAspect
+        NineSlicePreviewRect((canvasWidth - width) / 2f, 0f, width, canvasHeight)
+    }
+}

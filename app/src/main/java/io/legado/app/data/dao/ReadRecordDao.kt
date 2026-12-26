@@ -66,7 +66,9 @@ interface ReadRecordDao {
             book.durChapterTitle AS chapterTitle,
             book.totalChapterNum AS totalChapterNum,
             book.durChapterIndex AS chapterIndex,
-            record.coverUrl AS recordCoverUrl
+            record.coverUrl AS recordCoverUrl,
+            CASE WHEN book.isPrivate = 1 OR (book.`group` & $PRIVATE_GROUP_MASK) <> 0
+                THEN 1 ELSE 0 END AS isPrivate
         FROM recent
         LEFT JOIN books AS book ON book.bookUrl = (
             SELECT candidate.bookUrl

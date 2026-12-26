@@ -145,9 +145,10 @@ abstract class VerifyConfigArchitectureTask : DefaultTask() {
                 violations += "$displayPath: 新增了 ${preferenceCalls - allowedCalls} 个旧偏好调用"
             }
 
-            if (relativePath.startsWith("io/legado/app/ui/") &&
-                file.name.contains("ViewModel")
-            ) {
+            // 新功能迁到 feature/ 后仍受同一套 DAO 访问限制，未列入基线的文件额度为零。
+            val isUi = relativePath.startsWith("io/legado/app/ui/") ||
+                relativePath.startsWith("io/legado/app/feature/")
+            if (isUi && file.name.contains("ViewModel")) {
                 val daoDependencies = daoImport.findAll(text).count() +
                     appDbDaoAccess.findAll(text).count()
                 val allowedDaoDependencies = daoInjectionBaseline[relativePath] ?: 0
@@ -158,9 +159,7 @@ abstract class VerifyConfigArchitectureTask : DefaultTask() {
                 }
             }
 
-            if (relativePath.startsWith("io/legado/app/ui/") &&
-                !file.name.contains("ViewModel")
-            ) {
+            if (isUi && !file.name.contains("ViewModel")) {
                 val daoDependencies = daoImport.findAll(text).count() +
                     appDbDaoAccess.findAll(text).count()
                 val allowedDaoDependencies = uiDaoAccessBaseline[relativePath] ?: 0
@@ -274,7 +273,6 @@ val verifyConfigArchitecture = tasks.register<VerifyConfigArchitectureTask>(
             // 护栏缺席期间 main 新增（整书页码估算），随合并冻结
             "io/legado/app/ui/book/read/pageestimate/ExactChapterPageCountStore.kt" to 3,
             "io/legado/app/ui/book/search/SearchScope.kt" to 4,
-            "io/legado/app/ui/config/bookshelfConfig/BookshelfManageScreenConfig.kt" to 1,
             "io/legado/app/ui/main/MainNavGraph.kt" to 2,
             "io/legado/app/ui/rss/article/RssArticlesCompose.kt" to 1,
             "io/legado/app/ui/rss/read/RssJsExtensions.kt" to 8,

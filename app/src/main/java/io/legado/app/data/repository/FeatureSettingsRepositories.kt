@@ -262,13 +262,11 @@ internal fun CoverSettings.toPrefMap(): Map<String, Any?> = mapOf(
 
 internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
     enabled = compatDsBoolean(PreferKey.labEnabled) ?: false,
-    eInkDisplay = compatDsBoolean(PreferKey.labEInkDisplay) ?: false,
     eyeProtection = compatDsBoolean(PreferKey.labEyeProtection) ?: false,
 )
 
 internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.labEnabled to enabled,
-    PreferKey.labEInkDisplay to eInkDisplay,
     PreferKey.labEyeProtection to eyeProtection,
 )
 
@@ -423,6 +421,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     navIconMySelected = compatDsString(PreferKey.navIconMySelected) ?: "",
     navIconSize = compatDsInt(PreferKey.navIconSize) ?: 40,
     launcherIcon = compatDsString(PreferKey.launcherIcon) ?: "ic_launcher",
+    eInkGlobalMode = compatDsBoolean(PreferKey.eInkGlobalMode) ?: false,
 )
 
 internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -457,6 +456,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.navIconMySelected to navIconMySelected,
     PreferKey.navIconSize to navIconSize,
     PreferKey.launcherIcon to launcherIcon,
+    PreferKey.eInkGlobalMode to eInkGlobalMode,
 )
 
 internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
@@ -506,6 +506,11 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
     useFlexibleTopAppBar = compatDsBoolean(PreferKey.useFlexibleTopAppBar) ?: true,
     topBarButtonStyle = compatDsString(PreferKey.topBarButtonStyle) ?: "tonal",
     mergeTopBarActions = compatDsBoolean(PreferKey.mergeTopBarActions) ?: false,
+    mochiTopBarLiquidGlass = compatDsBoolean(PreferKey.mochiTopBarLiquidGlass) ?: true,
+    mochiScrollEdgeBlurEnabled =
+        compatDsBoolean(PreferKey.mochiScrollEdgeBlurEnabled) ?: true,
+    miuixTopBarLiquidGlass = compatDsBoolean(PreferKey.miuixTopBarLiquidGlass) ?: false,
+    useHyperOs4Components = compatDsBoolean(PreferKey.useHyperOs4Components) ?: false,
     bookInfoFollowCoverColor = compatDsBoolean(PreferKey.bookInfoFollowCoverColor) ?: true,
     bookInfoNetworkCoverBackground =
         compatDsString(PreferKey.bookInfoNetworkCoverBackground) ?: "on",
@@ -545,6 +550,7 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
         io.legado.app.data.local.preferences.LocalPreferencesKeys.SHOW_THEME_REFACTOR_TIP.name
     ) ?: true,
     enableCustomTagColors = compatDsBoolean(PreferKey.enableCustomTagColors) ?: false,
+    customTagColorsJson = compatDsString(PreferKey.customTagColors),
 )
 
 /**
@@ -595,6 +601,10 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.useFlexibleTopAppBar to useFlexibleTopAppBar,
     PreferKey.topBarButtonStyle to topBarButtonStyle,
     PreferKey.mergeTopBarActions to mergeTopBarActions,
+    PreferKey.mochiTopBarLiquidGlass to mochiTopBarLiquidGlass,
+    PreferKey.mochiScrollEdgeBlurEnabled to mochiScrollEdgeBlurEnabled,
+    PreferKey.miuixTopBarLiquidGlass to miuixTopBarLiquidGlass,
+    PreferKey.useHyperOs4Components to useHyperOs4Components,
     PreferKey.bookInfoFollowCoverColor to bookInfoFollowCoverColor,
     PreferKey.bookInfoNetworkCoverBackground to bookInfoNetworkCoverBackground,
     PreferKey.bookInfoDefaultCoverBackground to bookInfoDefaultCoverBackground,
@@ -629,6 +639,7 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     io.legado.app.data.local.preferences.LocalPreferencesKeys.SHOW_THEME_REFACTOR_TIP.name to
         showRefactorTip,
     PreferKey.enableCustomTagColors to enableCustomTagColors,
+    PreferKey.customTagColors to customTagColorsJson,
 )
 
 internal fun Preferences.toOtherSettings(): OtherSettings {

@@ -7,11 +7,16 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +24,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +51,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,16 +65,18 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,18 +93,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.model.AiCapability
+import io.legado.app.domain.model.AiChatReadingContext
 import io.legado.app.domain.model.AiMessageRole
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.ui.ai.AiReasoningLevelButton
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
-import io.legado.app.ui.widget.components.button.ToggleChip
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.button.ToggleChip
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -103,10 +114,11 @@ import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.text.LocalMarkdownContentUpdateListener
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.text.SimpleDateFormat
@@ -119,7 +131,7 @@ private const val BOOK_SEARCH_PREFIX = "book-search://"
 
 @Composable
 fun AiChatRouteScreen(
-    readingContext: AiReadingContext? = null,
+    readingContext: AiChatReadingContext? = null,
     onBackClick: () -> Unit,
     onOpenBookInfo: (AiChatBookResultUi) -> Unit,
     onSearchBook: (String) -> Unit,
@@ -146,7 +158,7 @@ fun AiChatScreen(
     onIntent: (AiChatIntent) -> Unit,
     onBackClick: () -> Unit,
     onOpenBookInfo: (AiChatBookResultUi) -> Unit,
-    onSearchBook: (String) -> Unit,
+    onSearchBook: (String) -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -156,8 +168,7 @@ fun AiChatScreen(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var topOverlayHeightPx by remember { mutableIntStateOf(0) }
-    var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
-    var initiallyPositionedConversationId by remember { mutableStateOf<String?>(null) }
+    var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
     var errorDialogMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbarActionLabel = stringResource(R.string.details)
     val errorDialogTitle = stringResource(R.string.error_details)
@@ -200,6 +211,13 @@ fun AiChatScreen(
         LegadoTheme.colorScheme.secondaryContainer,
         generationGradientProgress
     )
+    val isKeyboardVisible =
+        WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
+    val horizontalPadding by animateDpAsState(
+        targetValue = if (isKeyboardVisible) 16.dp else 46.dp,
+        animationSpec = tween(durationMillis = 250),
+        label = "AiChatBottomHorizontalPadding"
+    )
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val onClickLink: (String) -> Unit = remember(onSearchBook, context) {
@@ -232,6 +250,18 @@ fun AiChatScreen(
         }
     }
 
+    LaunchedEffect(state.pendingNotice?.id) {
+        val notice = state.pendingNotice ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = notice.message,
+            actionLabel = snackbarActionLabel
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            errorDialogMessage = notice.message
+        }
+        onIntent(AiChatIntent.AcknowledgeNotice(notice.id))
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -256,95 +286,120 @@ fun AiChatScreen(
             alwaysDrawBehindBars = true,
             contentWindowInsets = WindowInsets(0)
         ) {
-            // Track whether user is near the bottom
-            val isNearBottom by remember {
-                derivedStateOf {
-                    val info = listState.layoutInfo
-                    val lastVisible = info.visibleItemsInfo.lastOrNull()
-                    lastVisible == null || lastVisible.index >= info.totalItemsCount - 3
-                }
+            // Follow new content only while the user is at the bottom. Once they
+            // scroll up to read earlier output, the viewport keeps its position and
+            // new content is appended below without moving what is being read.
+            var followBottom by rememberSaveable { mutableStateOf(true) }
+            var followResetConversationId by rememberSaveable {
+                mutableStateOf<String?>(null)
             }
-            val isAtBottom by remember {
-                derivedStateOf {
-                    val info = listState.layoutInfo
-                    val lastVisible = info.visibleItemsInfo.lastOrNull()
-                    lastVisible == null || lastVisible.index >= info.totalItemsCount - 1
-                }
-            }
-
-            // Stick-to-bottom: tracks whether user has scrolled away
-            var shouldStickToBottom by remember { mutableStateOf(true) }
-
-            // Position immediately at the bottom once this conversation is laid out.
-            LaunchedEffect(
-                state.currentConversationId,
-                state.messages.size,
-                state.streamingMessage?.id
-            ) {
-                val conversationId = state.currentConversationId ?: currentConversation?.id
-                if (conversationId == null ||
-                    initiallyPositionedConversationId == conversationId ||
-                    (state.messages.isEmpty() && state.streamingMessage == null)
-                ) {
-                    return@LaunchedEffect
-                }
-                val bottomAnchorIndex = state.messages.size +
-                    if (state.streamingMessage != null) 1 else 0
-                snapshotFlow { listState.layoutInfo.totalItemsCount }
-                    .first { it > bottomAnchorIndex }
-                listState.scrollToItem(bottomAnchorIndex)
-                initiallyPositionedConversationId = conversationId
-                shouldStickToBottom = true
-            }
-
-            // Update stick-to-bottom when user scrolls
-            LaunchedEffect(listState) {
-                snapshotFlow { listState.isScrollInProgress to isNearBottom }
-                    .collectLatest { (isScrolling, nearBottom) ->
-                        if (isScrolling) {
-                            shouldStickToBottom = nearBottom
+            // Only used to shield the jump-to-bottom animation from being treated
+            // as a user drag that disables following.
+            var selfScrolling by remember { mutableStateOf(false) }
+            val hasConversationContent =
+                state.messages.isNotEmpty() || state.streamingMessage != null
+            val bottomAnchorIndex = state.messages.size +
+                if (state.streamingMessage != null) 1 else 0
+            val latestBottomAnchorIndex = rememberUpdatedState(bottomAnchorIndex)
+            val requestFollowBottom: () -> Unit = remember(listState, scope) {
+                {
+                    if (followBottom && !selfScrolling && !listState.isScrollInProgress) {
+                        // Run undispatched so the follow scroll lands in the same frame
+                        // as the content change.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            listState.scrollToItem(latestBottomAnchorIndex.value)
+                            listState.clearLookaheadScrollBack()
                         }
                     }
-            }
-
-            // When streaming message changes, re-evaluate stick
-            LaunchedEffect(state.streamingMessage?.id) {
-                if (shouldStickToBottom || isNearBottom) {
-                    shouldStickToBottom = true
                 }
             }
 
-            // Auto-scroll: when messages or streaming content changes, scroll to bottom if sticking
-            LaunchedEffect(
-                shouldStickToBottom,
-                state.messages.size,
-                state.streamingMessage?.content?.length,
-                state.streamingMessage?.reasoning?.length,
-                state.streamingMessage?.toolTrace?.length
-            ) {
-                if (shouldStickToBottom && !listState.isScrollInProgress) {
-                    val lastIndex = listState.layoutInfo.totalItemsCount - 1
-                    if (lastIndex >= 0) {
-                        listState.animateScrollToItem(lastIndex)
+            LaunchedEffect(state.currentConversationId) {
+                val conversationId = state.currentConversationId
+                if (followResetConversationId != conversationId) {
+                    followResetConversationId = conversationId
+                    followBottom = true
+                }
+            }
+
+            // Stop following as soon as the user scrolls up; resume once they
+            // settle back at the bottom.
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    Triple(
+                        listState.isScrollInProgress,
+                        listState.canScrollForward,
+                        selfScrolling
+                    )
+                }.collect { (isScrolling, canScrollForward, isSelfScrolling) ->
+                    if (isSelfScrolling) return@collect
+                    if (isScrolling) {
+                        if (canScrollForward) {
+                            followBottom = false
+                        }
+                    } else if (!canScrollForward) {
+                        followBottom = true
                     }
                 }
+            }
+
+            val systemBottomPadding = maxOf(
+                WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            )
+            val followSnapshot = remember { FollowSnapshot() }
+            // Request the bottom target before this frame's measure so non-markdown
+            // content updates and the follow scroll land in the same frame.
+            SideEffect {
+                val streaming = state.streamingMessage
+                val changed =
+                    followSnapshot.messages !== state.messages ||
+                        followSnapshot.streamingMessage !== streaming ||
+                        followSnapshot.controlsHeightPx != bottomControlsHeightPx ||
+                        followSnapshot.topOverlayHeightPx != topOverlayHeightPx ||
+                        followSnapshot.systemBottomPadding != systemBottomPadding ||
+                        followSnapshot.followBottom != followBottom ||
+                        followSnapshot.selfScrolling != selfScrolling
+                if (!changed) return@SideEffect
+                followSnapshot.messages = state.messages
+                followSnapshot.streamingMessage = streaming
+                followSnapshot.controlsHeightPx = bottomControlsHeightPx
+                followSnapshot.topOverlayHeightPx = topOverlayHeightPx
+                followSnapshot.systemBottomPadding = systemBottomPadding
+                followSnapshot.followBottom = followBottom
+                followSnapshot.selfScrolling = selfScrolling
+                if (hasConversationContent) {
+                    requestFollowBottom()
+                }
+            }
+
+            // Catch layout-only height changes (e.g. image load) that do not
+            // recompose this screen.
+            LaunchedEffect(listState) {
+                snapshotFlow { listState.canScrollForward }
+                    .collect { canScrollForward ->
+                        if (canScrollForward) {
+                            requestFollowBottom()
+                        }
+                    }
             }
 
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
-                val systemBottomPadding = maxOf(
-                    WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                )
                 val topContentPadding = with(density) {
                     topOverlayHeightPx.toDp()
                 }
-                val bottomContentPadding = with(density) {
-                    bottomOverlayHeightPx.toDp()
-                } + systemBottomPadding
+                val bottomControlsHeight = with(density) {
+                    bottomControlsHeightPx.toDp()
+                }
+                val bottomContentGap = 32.dp
+                val bottomContentPadding =
+                    bottomControlsHeight + bottomContentGap + systemBottomPadding
 
-                // Message list
+                // Message list. Normal scrolling anchors the reading position to
+                // the top of the viewport; bottom alignment keeps short chats and
+                // the bottom anchor visually identical to the previous layout.
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -354,65 +409,79 @@ fun AiChatScreen(
                         end = 8.dp,
                         bottom = bottomContentPadding + 8.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)
                 ) {
-                    if (state.messages.isEmpty() && state.streamingMessage == null) {
-                        item {
-                            EmptyChatHint()
-                        }
-                    }
-                    items(state.messages, key = { it.id }) { message ->
-                        ChatMessageItem(
-                            message = message,
-                            isStreaming = false,
-                            assistantLabel = assistantLabel,
-                            onOpenBookInfo = onOpenBookInfo,
-                            onClickLink = onClickLink,
-                            onCopy = {
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipEntry(ClipData.newPlainText("content", message.content))
-                                    )
-                                }
-                            },
-                            onRegenerate = if (message.role == AiMessageRole.ASSISTANT && message.parentMessageId != null) {
-                                { onIntent(AiChatIntent.RegenerateMessage(message.id)) }
-                            } else null,
-                            onSwitchBranch = if (message.totalBranches > 1) { direction ->
-                                val siblings = state.messages.filter {
-                                    it.parentMessageId == message.parentMessageId && it.role == message.role
-                                }
-                                val currentIdx = siblings.indexOfFirst { it.id == message.id }
-                                if (currentIdx >= 0) {
-                                    val targetIdx = when (direction) {
-                                        -1 -> (currentIdx - 1).coerceAtLeast(0)
-                                        1 -> (currentIdx + 1).coerceAtMost(siblings.size - 1)
-                                        else -> currentIdx
-                                    }
-                                    siblings.getOrNull(targetIdx)?.let {
-                                        onIntent(AiChatIntent.SwitchBranch(it.id))
-                                    }
-                                }
-                            } else null
-                        )
-                    }
-                    // Streaming message
-                    val streaming = state.streamingMessage
-                    if (streaming != null) {
-                        item(key = "streaming") {
+                    if (hasConversationContent) {
+                        items(state.messages, key = { it.id }) { message ->
                             ChatMessageItem(
-                                message = streaming,
-                                isStreaming = true,
+                                message = message,
+                                isStreaming = false,
                                 assistantLabel = assistantLabel,
                                 onOpenBookInfo = onOpenBookInfo,
                                 onClickLink = onClickLink,
-                                onCopy = {}
+                                onCopy = {
+                                    scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(ClipData.newPlainText("content", message.content))
+                                        )
+                                    }
+                                },
+                                onRegenerate = if (!state.isRunActive &&
+                                    message.role == AiMessageRole.ASSISTANT &&
+                                    message.parentMessageId != null
+                                ) {
+                                    { onIntent(AiChatIntent.RegenerateMessage(message.id)) }
+                                } else null,
+                                onSwitchBranch = if (!state.isRunActive && message.totalBranches > 1) { direction ->
+                                    val siblings = state.messages.filter {
+                                        it.parentMessageId == message.parentMessageId && it.role == message.role
+                                    }
+                                    val currentIdx = siblings.indexOfFirst { it.id == message.id }
+                                    if (currentIdx >= 0) {
+                                        val targetIdx = when (direction) {
+                                            -1 -> (currentIdx - 1).coerceAtLeast(0)
+                                            1 -> (currentIdx + 1).coerceAtMost(siblings.size - 1)
+                                            else -> currentIdx
+                                        }
+                                        siblings.getOrNull(targetIdx)?.let {
+                                            onIntent(AiChatIntent.SwitchBranch(it.id))
+                                        }
+                                    }
+                                } else null
                             )
                         }
+                        // Streaming message sits at the end, followed by the
+                        // bottom anchor that the follow scroll targets.
+                        val streaming = state.streamingMessage
+                        if (streaming != null) {
+                            item(key = streaming.id) {
+                                CompositionLocalProvider(
+                                    LocalMarkdownContentUpdateListener provides requestFollowBottom
+                                ) {
+                                    ChatMessageItem(
+                                        message = streaming,
+                                        isStreaming = true,
+                                        assistantLabel = assistantLabel,
+                                        onOpenBookInfo = onOpenBookInfo,
+                                        onClickLink = onClickLink,
+                                        onCopy = {}
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "bottom_anchor") {
+                            Spacer(modifier = Modifier.height(1.dp))
+                        }
                     }
-                    // Bottom anchor for scroll target
-                    item(key = "bottom_anchor") {
-                        Spacer(modifier = Modifier.height(1.dp))
+                }
+
+                if (!hasConversationContent) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = topContentPadding + 8.dp)
+                    ) {
+                        EmptyChatHint()
                     }
                 }
 
@@ -453,79 +522,127 @@ fun AiChatScreen(
                         .imePadding()
                         .navigationBarsPadding()
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .onSizeChanged { bottomOverlayHeightPx = it.height }
+                            .onSizeChanged { bottomControlsHeightPx = it.height }
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 32.dp)
-                        ) {
-                            if (!isAtBottom &&
-                                (state.messages.isNotEmpty() || state.streamingMessage != null)
+                        state.readingContext?.let { ctx ->
+                            ReadingContextBar(
+                                context = ctx,
+                                horizontalPadding = horizontalPadding,
+                                onClear = { onIntent(AiChatIntent.SetReadingContext(null)) }
+                            )
+                        }
+                        ChatInputBar(
+                            value = draft,
+                            horizontalPadding = horizontalPadding,
+                            showStop = state.isRunActive,
+                            isLocked = state.isRunActive || state.currentConversationId == null,
+                            reasoningLevel = state.reasoningLevel,
+                            onValueChange = { draft = it },
+                            onSend = {
+                                val text = draft
+                                draft = ""
+                                onIntent(AiChatIntent.SendMessage(text))
+                            },
+                            onStop = {
+                                state.activeRunId?.let {
+                                    onIntent(AiChatIntent.StopGenerating(it))
+                                }
+                            },
+                            onUpdateReasoningLevel = {
+                                onIntent(AiChatIntent.UpdateReasoningLevel(it))
+                            }
+                        )
+                    }
+
+                    val pendingConfirmation = state.pendingToolConfirmation
+                    var lastConfirmation by remember {
+                        mutableStateOf<AiToolConfirmationUi?>(null)
+                    }
+                    LaunchedEffect(pendingConfirmation) {
+                        if (pendingConfirmation != null) {
+                            lastConfirmation = pendingConfirmation
+                        }
+                    }
+
+                    // Floating controls do not contribute to list padding, so they
+                    // never push the message content around when they appear.
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = bottomControlsHeight + 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (!followBottom && hasConversationContent) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    SmallPlainButton(
-                                        onClick = {
-                                            scope.launch {
+                                SmallPlainButton(
+                                    onClick = {
+                                        scope.launch {
+                                            selfScrolling = true
+                                            followBottom = true
+                                            try {
                                                 val lastIndex =
                                                     listState.layoutInfo.totalItemsCount - 1
                                                 if (lastIndex >= 0) {
                                                     listState.animateScrollToItem(lastIndex)
+                                                    listState.clearLookaheadScrollBack()
                                                 }
-                                                shouldStickToBottom = true
+                                            } finally {
+                                                selfScrolling = false
                                             }
-                                        },
-                                        icon = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = stringResource(
-                                            R.string.ai_scroll_to_bottom
-                                        ),
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(LegadoTheme.colorScheme.surfaceVariant)
-                                    )
-                                }
+                                        }
+                                    },
+                                    icon = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(
+                                        R.string.ai_scroll_to_bottom
+                                    ),
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(LegadoTheme.colorScheme.surfaceVariant)
+                                )
+                            }
+                            if (pendingConfirmation != null) {
                                 Spacer(modifier = Modifier.height(8.dp))
                             }
+                        }
 
-                            state.pendingToolConfirmation?.let { confirmation ->
+                        AnimatedVisibility(
+                            visible = pendingConfirmation != null,
+                            enter = fadeIn(tween(durationMillis = 200)) +
+                                expandVertically(
+                                    expandFrom = Alignment.Bottom,
+                                    animationSpec = tween(durationMillis = 220)
+                                ),
+                            exit = fadeOut(tween(durationMillis = 160)) +
+                                shrinkVertically(
+                                    shrinkTowards = Alignment.Bottom,
+                                    animationSpec = tween(durationMillis = 200)
+                                )
+                        ) {
+                            val confirmation = pendingConfirmation ?: lastConfirmation
+                            if (confirmation != null) {
                                 PendingToolConfirmationCard(
                                     confirmation = confirmation,
                                     onConfirm = {
-                                        onIntent(AiChatIntent.ConfirmPendingTool)
+                                        onIntent(
+                                            AiChatIntent.ConfirmPendingTool(confirmation.runId)
+                                        )
                                     },
                                     onReject = {
-                                        onIntent(AiChatIntent.RejectPendingTool)
+                                        onIntent(
+                                            AiChatIntent.RejectPendingTool(confirmation.runId)
+                                        )
                                     }
                                 )
                             }
-                            state.readingContext?.let { ctx ->
-                                ReadingContextBar(
-                                    context = ctx,
-                                    onClear = { onIntent(AiChatIntent.SetReadingContext(null)) }
-                                )
-                            }
-                            ChatInputBar(
-                                value = draft,
-                                isSending = state.isSending,
-                                reasoningLevel = state.reasoningLevel,
-                                onValueChange = { draft = it },
-                                onSend = {
-                                    val text = draft
-                                    draft = ""
-                                    onIntent(AiChatIntent.SendMessage(text))
-                                },
-                                onStop = { onIntent(AiChatIntent.StopGenerating) },
-                                onUpdateReasoningLevel = {
-                                    onIntent(AiChatIntent.UpdateReasoningLevel(it))
-                                }
-                            )
                         }
                     }
                 }
@@ -788,10 +905,10 @@ private fun PendingToolConfirmationCard(
     onReject: () -> Unit
 ) {
     GlassCard(
-        containerColor = LegadoTheme.colorScheme.tertiaryContainer,
+        containerColor = LegadoTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .padding(horizontal = 16.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             AppText(
@@ -939,11 +1056,42 @@ private fun RecentChatsDrawer(
                             }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        AppText(
-                            text = formatRelativeTime(conversation.updatedAt),
-                            style = LegadoTheme.typography.labelSmall,
-                            color = LegadoTheme.colorScheme.outline
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppText(
+                                text = formatRelativeTime(conversation.updatedAt),
+                                style = LegadoTheme.typography.labelSmall,
+                                color = LegadoTheme.colorScheme.outline,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier.size(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when (conversation.activity) {
+                                    AiChatConversationActivity.Generating -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            color = LegadoTheme.colorScheme.primary,
+                                            strokeWidth = 2.dp
+                                        )
+                                    }
+                                    AiChatConversationActivity.AwaitingConfirmation -> {
+                                        Icon(
+                                            imageVector = Icons.Outlined.HourglassEmpty,
+                                            contentDescription = stringResource(
+                                                R.string.ai_awaiting_confirmation
+                                            ),
+                                            tint = LegadoTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                    AiChatConversationActivity.Idle -> Unit
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1042,16 +1190,10 @@ private fun ChatMessageItem(
 
 @Composable
 private fun ReadingContextBar(
-    context: AiReadingContext,
+    context: AiChatReadingContext,
+    horizontalPadding: Dp,
     onClear: () -> Unit
 ) {
-    val isKeyboardVisible =
-        WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
-    val horizontalPadding by animateDpAsState(
-        targetValue = if (isKeyboardVisible) 16.dp else 46.dp,
-        animationSpec = tween(durationMillis = 250),
-        label = "AiChatContextHorizontalPadding"
-    )
     val label = remember(context) {
         buildString {
             append(context.bookName)
@@ -1111,7 +1253,9 @@ private fun ReadingContextBar(
 @Composable
 private fun ChatInputBar(
     value: String,
-    isSending: Boolean,
+    horizontalPadding: Dp,
+    showStop: Boolean,
+    isLocked: Boolean,
     reasoningLevel: AiReasoningLevel,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -1131,8 +1275,8 @@ private fun ChatInputBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = 16.dp,
-                end = 16.dp,
+                start = horizontalPadding,
+                end = horizontalPadding,
                 bottom = bottomPadding
             ),
         shape = RoundedCornerShape(32.dp),
@@ -1148,7 +1292,7 @@ private fun ChatInputBar(
             // Thinking mode button
             AiReasoningLevelButton(
                 level = reasoningLevel,
-                enabled = !isSending,
+                enabled = !isLocked,
                 onLevelChange = onUpdateReasoningLevel,
             )
 
@@ -1156,7 +1300,7 @@ private fun ChatInputBar(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                enabled = !isSending,
+                enabled = !isLocked,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 36.dp, max = 160.dp),
@@ -1184,7 +1328,7 @@ private fun ChatInputBar(
             )
 
             // Send/Stop button
-            if (isSending) {
+            if (showStop) {
                 MediumTonalButton(
                     onClick = onStop,
                     icon = Icons.Default.Stop,
@@ -1194,7 +1338,7 @@ private fun ChatInputBar(
                 MediumTonalButton(
                     onClick = onSend,
                     icon = Icons.AutoMirrored.Filled.Send,
-                    enabled = value.isNotBlank(),
+                    enabled = value.isNotBlank() && !isLocked,
                     contentDescription = stringResource(R.string.ai_send)
                 )
             }
@@ -1218,16 +1362,24 @@ private fun EmptyChatHint() {
     }
 }
 
-@Composable
-private fun AiChatEffectHandler(
-    effects: Flow<AiChatEffect>,
-    snackbarHostState: SnackbarHostState
-) {
-    LaunchedEffect(Unit) {
-        effects.collectLatest { effect ->
-            when (effect) {
-                is AiChatEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
-            }
-        }
-    }
+private class FollowSnapshot {
+    var messages: Any? = null
+    var streamingMessage: Any? = null
+    var controlsHeightPx: Int = -1
+    var topOverlayHeightPx: Int = -1
+    var systemBottomPadding: Dp = Dp.Unspecified
+    var followBottom: Boolean = true
+    var selfScrolling: Boolean = false
+}
+
+/**
+ * LazyList clamps a programmatic scroll to the list end and leaves that clamped
+ * distance as scrollBackAmount in the lookahead measure result. Under a lookahead
+ * root such as SharedTransitionLayout, a subsequent drag can feed the stale value
+ * into LazyLayoutScrollDeltaBetweenPasses and flash the list back to its previous
+ * position. Re-requesting the resolved position clears scrollBackAmount on the next
+ * measure.
+ */
+private fun LazyListState.clearLookaheadScrollBack() {
+    requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset)
 }

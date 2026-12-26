@@ -99,6 +99,7 @@
 -keepnames class **.data.entities.rule.ContentRule
 -keepnames class **.data.entities.rule.ReviewRule
 # Gson反序列化用的数据传输类
+-keep class io.legado.app.help.config.ReadBookConfig$Config{*;}
 -keep class io.legado.app.model.translation.**{*;}
 -keep class io.legado.app.domain.model.DictPair{*;}
 -keep class io.legado.app.domain.model.BookDictionary{*;}

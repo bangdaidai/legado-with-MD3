@@ -8,25 +8,24 @@ import io.legado.app.domain.gateway.AiMemoryGateway
 import io.legado.app.domain.gateway.AiTextGateway
 import io.legado.app.domain.gateway.AiToolGateway
 import io.legado.app.domain.gateway.WebSearchSettingsGateway
+import io.legado.app.domain.model.AiChatPromptMessage
+import io.legado.app.domain.model.AiChatReadingContext
 import io.legado.app.domain.model.AiGenerateRequest
 import io.legado.app.domain.model.AiMessage
 import io.legado.app.domain.model.AiMessagePart
 import io.legado.app.domain.model.AiMessageRole
+import io.legado.app.domain.model.AiPromptTemplate
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.domain.model.AiTaskType
 import io.legado.app.domain.model.AiToolApprovalState
 import io.legado.app.domain.model.AiToolCall
 import io.legado.app.domain.model.nativeWebSearchSupport
 import io.legado.app.domain.model.toolParts
-import io.legado.app.ui.ai.chat.AiChatBookResultUi
-import io.legado.app.ui.ai.chat.AiChatMessageUi
-import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.CancellationException
 
 /**
- * Encapsulates chat generation logic: request building, streaming, tool execution loop.
- * ViewModel only handles UI state updates by collecting [GenerationEvent]s.
+ * Encapsulates chat generation logic: request building, streaming, and tool execution.
  */
 class AiChatGenerationUseCase(
     private val aiTextGateway: AiTextGateway,
@@ -40,12 +39,13 @@ class AiChatGenerationUseCase(
 
     suspend fun buildRequest(
         userContent: String,
-        history: List<AiChatMessageUi>,
+        history: List<AiChatPromptMessage>,
         reasoningLevel: AiReasoningLevel,
         conversationId: String? = null,
-        readingContext: AiReadingContext? = null
+        readingContext: AiChatReadingContext? = null
     ): AiGenerateRequest {
-        val preset = aiProfileGateway.getTaskPreset(AiTaskType.CHAT)
+        val chatPreset = aiProfileGateway.getTaskPreset(AiTaskType.CHAT)
+        val preset = chatPreset
             ?: aiProfileGateway.getTaskPreset(AiTaskType.TRANSLATE_CHAPTER)
             ?: error("Please configure a default AI model first")
         val nativeWebSearch = preset.model.provider.nativeWebSearchSupport().isSupported &&
@@ -64,7 +64,15 @@ class AiChatGenerationUseCase(
         return AiGenerateRequest(
             model = preset.model,
             messages = buildList {
-                addAll(buildRequestMessages(userContent, history, conversationId, readingContext))
+                addAll(
+                    buildRequestMessages(
+                        userContent,
+                        history,
+                        AiPromptTemplate.resolveChat(chatPreset?.promptTemplate),
+                        conversationId,
+                        readingContext
+                    )
+                )
                 webSearchContext?.let {
                     add(
                         AiMessage(
@@ -182,11 +190,12 @@ class AiChatGenerationUseCase(
 
     private suspend fun buildRequestMessages(
         newContent: String,
-        history: List<AiChatMessageUi>,
+        history: List<AiChatPromptMessage>,
+        basePrompt: String,
         conversationId: String? = null,
-        readingContext: AiReadingContext? = null
+        readingContext: AiChatReadingContext? = null
     ): List<AiMessage> {
-        val system = buildSystemPrompt(conversationId, readingContext)
+        val system = buildSystemPrompt(basePrompt, conversationId, readingContext)
         val trimmedHistory = history.trimForRequest(MAX_HISTORY_MESSAGES)
         val messages = trimmedHistory.flatMap {
             when (it.role) {
@@ -205,7 +214,7 @@ class AiChatGenerationUseCase(
      * are never split — if a tool_result would be kept without its tool_call,
      * the message is dropped.
      */
-    private fun List<AiChatMessageUi>.trimForRequest(maxMessages: Int): List<AiChatMessageUi> {
+    private fun List<AiChatPromptMessage>.trimForRequest(maxMessages: Int): List<AiChatPromptMessage> {
         if (size <= maxMessages) return this
         val trimmed = takeLast(maxMessages)
         // Find the first message where all Tool parts with output have their
@@ -220,7 +229,7 @@ class AiChatGenerationUseCase(
         return if (firstSafe > 0) trimmed.drop(firstSafe) else trimmed
     }
 
-    private fun AiChatMessageUi.toRequestMessages(): List<AiMessage> {
+    private fun AiChatPromptMessage.toRequestMessages(): List<AiMessage> {
         val tools = parts.toolParts()
         val toolCalls = tools.filter {
             it.output.isNotBlank() || it.approvalState == AiToolApprovalState.AUTO
@@ -241,19 +250,10 @@ class AiChatGenerationUseCase(
     }
 
     private suspend fun buildSystemPrompt(
+        basePrompt: String,
         conversationId: String? = null,
-        readingContext: AiReadingContext? = null
+        readingContext: AiChatReadingContext? = null
     ): String {
-        val base = """
-            你是一个阅读应用内的 AI 助手。
-            当结构有助于理解时，使用完整的 Markdown 渲染答案。
-            当用户询问书架书籍、当前阅读进度、章节、书签、阅读统计、现有的 AI 笔记、人物档案、关系、世界书条目或大纲时，使用本地阅读工具。
-            对于总结、解释或从当前章节继续等请求，在回答前先使用本地书籍和章节工具。
-            如果工具提示内容缺失或不可用，请清楚说明限制，不要编造书籍内容。
-            只有在用户明确要求保存时才保存笔记或摘要。
-            不要透露隐藏的思考链。如果推理有用，提供简要的推理摘要。
-        """.trimIndent()
-
         val contextBlock = readingContext?.let { ctx ->
             buildString {
                 append("\n\n## Current Reading Context\n")
@@ -274,7 +274,7 @@ class AiChatGenerationUseCase(
             }
         }.orEmpty()
 
-        val promptWithContext = base + contextBlock
+        val promptWithContext = basePrompt + contextBlock
         if (conversationId == null) return promptWithContext
 
         val memories = aiMemoryGateway.getForPrompt(conversationId)
@@ -304,9 +304,12 @@ class AiChatGenerationUseCase(
 class ToolTraceBuilder {
     private val calls = linkedMapOf<String, ToolCallTrace>()
     private val indexKeys = mutableMapOf<Int, String>()
+    private var cachedParts: List<AiMessagePart>? = null
+    private var cachedBookResults: List<AiMessagePart.BookResult>? = null
 
     fun beginResponse() {
         indexKeys.clear()
+        invalidateCache()
     }
 
     fun append(event: AiStreamEvent.ToolCallDelta): String {
@@ -326,11 +329,13 @@ class ToolTraceBuilder {
         event.name?.takeIf { it.isNotBlank() }?.let { call.name = it }
         event.argumentsDelta?.takeIf { it.isNotEmpty() }?.let { call.arguments.append(it) }
         if (call.rawType.isBlank()) call.rawType = event.rawType
+        invalidateCache()
         return toString()
     }
 
     fun appendResult(id: String, result: String): String {
         calls[id]?.result = result
+        invalidateCache()
         return toString()
     }
 
@@ -346,6 +351,7 @@ class ToolTraceBuilder {
     }
 
     fun toParts(): List<AiMessagePart> {
+        cachedParts?.let { return it }
         val parts = mutableListOf<AiMessagePart>()
         calls.values.forEach { call ->
             val name = call.name.takeIf { it.isNotBlank() } ?: return@forEach
@@ -362,10 +368,11 @@ class ToolTraceBuilder {
                 }
             )
         }
-        return parts
+        return parts.toList().also { cachedParts = it }
     }
 
     fun bookResults(): List<AiMessagePart.BookResult> {
+        cachedBookResults?.let { return it }
         val books = linkedMapOf<String, AiMessagePart.BookResult>()
         calls.values.mapNotNull { it.result }.forEach { result ->
             val root = runCatching {
@@ -380,7 +387,12 @@ class ToolTraceBuilder {
                 books.putIfAbsent(it.bookUrl, it)
             }
         }
-        return books.values.toList()
+        return books.values.toList().also { cachedBookResults = it }
+    }
+
+    private fun invalidateCache() {
+        cachedParts = null
+        cachedBookResults = null
     }
 
     override fun toString(): String {

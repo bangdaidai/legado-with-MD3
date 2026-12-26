@@ -223,15 +223,6 @@ abstract class BaseReadAloudService : BaseService(),
          */
         private const val ESTIMATED_CHARS_PER_SECOND = 4f
 
-        private const val READ_ALOUD_MEDIA_SESSION_ACTIONS =
-            (PlaybackStateCompat.ACTION_PLAY
-                    or PlaybackStateCompat.ACTION_PAUSE
-                    or PlaybackStateCompat.ACTION_PLAY_PAUSE
-                    or PlaybackStateCompat.ACTION_STOP
-                    or PlaybackStateCompat.ACTION_SEEK_TO
-                    or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-                    or PlaybackStateCompat.ACTION_SKIP_TO_NEXT)
-
     }
 
     private val sessionStore: ReadAloudSessionStore by lazy {
@@ -287,6 +278,9 @@ abstract class BaseReadAloudService : BaseService(),
     private var lastMediaSessionState = PlaybackStateCompat.STATE_NONE
     private var lastMediaSessionPositionMs = -1L
     private var lastMediaSessionUpdateElapsedMs = 0L
+    /** 媒体键「上一/下一」是切章还是切段，跟随 mediaButtonPerNext 偏好实时更新。 */
+    @Volatile
+    private var navigateByChapter = ReadConfig.mediaButtonPerNext
     @Volatile
     private var systemMediaCompatibilityEnabled =
         ReadConfig.systemMediaControlCompatibilityChange
@@ -1518,6 +1512,19 @@ protected suspend fun buildSpeechPlan(
     }
 
     /**
+     * 通知栏按钮与系统媒体控件的「上一/下一」目标。
+     *
+     * 两处必须同源：Android 13+ 会把带 MediaSession 的通知重绘成系统媒体控件，用户实际
+     * 点的是 [PlaybackStateCompat] 声明的动作，而不是通知里 addAction 的那几个。以前通知
+     * 硬编码「下一章」、会话按 mediaButtonPerNext 走「下一段」，点下去就是 issue #2604。
+     */
+    private fun skipAction(forward: Boolean): ReadAloudSkipAction =
+        readAloudSkipAction(
+            forward = forward,
+            navigateByChapter = navigateByChapter,
+        )
+
+    /**
      * 更新媒体状态
      */
     private fun upMediaSessionPlaybackState(state: Int) {
@@ -1536,21 +1543,18 @@ protected suspend fun buildSpeechPlan(
         lastMediaSessionState = state
         lastMediaSessionPositionMs = position
         lastMediaSessionUpdateElapsedMs = now
+        val mediaSessionActions = readAloudMediaSessionActions(navigateByChapter)
         val playbackState = PlaybackStateCompat.Builder()
-            .setActions(
-                if (androidMediaControlEnabled) {
-                    READ_ALOUD_MEDIA_SESSION_ACTIONS
-                } else {
-                    // 「使用媒体通道」这一路用原有按键集合，锁屏媒体控件行为不变。
-                    MediaHelp.MEDIA_SESSION_ACTIONS
-                }
-            )
+            .setActions(mediaSessionActions.playbackActions)
             // TTS 没有真实时间轴, 位置按字符进度与语速估算为毫秒时间
             .setState(
                 state,
                 position,
                 if (state == PlaybackStateCompat.STATE_PLAYING) 1f else 0f,
             )
+        mediaSessionActions.customActions.forEach {
+            playbackState.addCustomAction(it.mediaAction, getString(it.labelRes), it.iconRes)
+        }
         if (androidMediaControlEnabled) {
             playbackState.addCustomAction(
                 PlaybackStateCompat.CustomAction.Builder(
@@ -1705,6 +1709,14 @@ protected suspend fun buildSpeechPlan(
                 }
             }
 
+            override fun onFastForward() {
+                if (!navigateByChapter) nextP()
+            }
+
+            override fun onRewind() {
+                if (!navigateByChapter) prevP()
+            }
+
             override fun onStop() {
                 stopReadAloudService()
             }
@@ -1714,7 +1726,12 @@ protected suspend fun buildSpeechPlan(
             }
 
             override fun onCustomAction(action: String, extras: Bundle?) {
-                if (action == ACTION_ADD_TIMER) addTimer()
+                when (action) {
+                    // 切句动作只在段落模式发布；切到章节模式后残留的点击按无操作处理。
+                    ACTION_PREV_SENTENCE -> onRewind()
+                    ACTION_NEXT_SENTENCE -> onFastForward()
+                    ACTION_ADD_TIMER -> addTimer()
+                }
             }
 
             override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
@@ -1742,7 +1759,13 @@ protected suspend fun buildSpeechPlan(
         lifecycleScope.launch {
             AppConfigStore.observeBoolean(PreferKey.mediaButtonPerNext)
                 .drop(1)
-                .collect { upReadAloudNotification() }
+                .collect {
+                    navigateByChapter = it == true
+                    // 切换时同时刷新系统媒体卡片的标准动作和自定义动作。
+                    lastMediaSessionState = PlaybackStateCompat.STATE_NONE
+                    refreshMediaSessionPlaybackState()
+                    upReadAloudNotification()
+                }
         }
     }
 
@@ -2193,6 +2216,97 @@ protected suspend fun buildSpeechPlan(
         }
     }
 
+}
+
+/** 系统媒体卡片的自定义动作 ID；与通知的 Intent action 分开，避免两套语义共用字符串。 */
+internal const val ACTION_PREV_SENTENCE = "io.legado.app.action.PREV_READ_ALOUD_SENTENCE"
+internal const val ACTION_NEXT_SENTENCE = "io.legado.app.action.NEXT_READ_ALOUD_SENTENCE"
+
+/**
+ * 通知按钮与系统媒体控件共用的「上一/下一」定义。
+ *
+ * 章节模式用 SKIP_TO_PREVIOUS/SKIP_TO_NEXT（⏮/⏭），段落模式用 REWIND/FAST_FORWARD。
+ * 系统按 [ReadAloudSkipAction.playbackAction] 决定卡片按钮的语义，声明一个却执行另一个
+ * 就会出现「按钮写着下一章、点了变下一段」（issue #2604），所以两者必须始终同源。
+ *
+ * [mediaAction] 只用于段落模式发布到系统卡片的自定义动作：Android 13+ 不会为
+ * REWIND/FAST_FORWARD 生成按钮，切句只能靠自定义动作露出来。
+ */
+internal data class ReadAloudSkipAction(
+    val intentAction: String,
+    val iconRes: Int,
+    val labelRes: Int,
+    val playbackAction: Long,
+    /** 系统媒体卡片的自定义动作 ID。章节模式不发布自定义动作，默认沿用通知动作。 */
+    val mediaAction: String = intentAction,
+)
+
+internal fun readAloudSkipAction(
+    forward: Boolean,
+    navigateByChapter: Boolean,
+): ReadAloudSkipAction =
+    if (navigateByChapter) {
+        ReadAloudSkipAction(
+            intentAction = if (forward) IntentAction.next else IntentAction.prev,
+            iconRes = if (forward) R.drawable.ic_skip_next else R.drawable.ic_skip_previous,
+            labelRes = if (forward) R.string.next_chapter else R.string.previous_chapter,
+            playbackAction = if (forward) {
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+            } else {
+                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+            },
+        )
+    } else {
+        ReadAloudSkipAction(
+            intentAction = if (forward) IntentAction.nextParagraph else IntentAction.prevParagraph,
+            iconRes = if (forward) R.drawable.ic_fast_forward else R.drawable.ic_fast_rewind,
+            labelRes = if (forward) R.string.next_sentence else R.string.prev_sentence,
+            playbackAction = if (forward) {
+                PlaybackStateCompat.ACTION_FAST_FORWARD
+            } else {
+                PlaybackStateCompat.ACTION_REWIND
+            },
+            mediaAction = if (forward) ACTION_NEXT_SENTENCE else ACTION_PREV_SENTENCE,
+        )
+    }
+
+/**
+ * 朗读媒体会话的固定动作。
+ *
+ * 系统按 PlaybackState.actions 决定卡片画什么按钮：SKIP_TO_NEXT 就表示「切章」，
+ * 段落模式绝不能声明它（issue #2604）。固定动作里因此不含上一/下一，由
+ * [readAloudMediaSessionActions] 按当前模式补上。
+ */
+private val READ_ALOUD_MEDIA_SESSION_BASE_ACTIONS =
+    (PlaybackStateCompat.ACTION_PLAY
+            or PlaybackStateCompat.ACTION_PAUSE
+            or PlaybackStateCompat.ACTION_PLAY_PAUSE
+            or PlaybackStateCompat.ACTION_STOP
+            or PlaybackStateCompat.ACTION_SEEK_TO)
+
+/**
+ * 一次媒体状态发布使用的标准动作与自定义动作。
+ *
+ * 段落模式没有 SKIP_TO_*，Android 13+ 也不会为 REWIND/FAST_FORWARD 画按钮，
+ * 所以额外发布两条切句自定义动作，复用通知按钮的图标与本地化文案。
+ */
+internal data class ReadAloudMediaSessionActions(
+    val playbackActions: Long,
+    val customActions: List<ReadAloudSkipAction>,
+)
+
+internal fun readAloudMediaSessionActions(
+    navigateByChapter: Boolean,
+): ReadAloudMediaSessionActions {
+    val previous = readAloudSkipAction(forward = false, navigateByChapter = navigateByChapter)
+    val next = readAloudSkipAction(forward = true, navigateByChapter = navigateByChapter)
+    return ReadAloudMediaSessionActions(
+        playbackActions = READ_ALOUD_MEDIA_SESSION_BASE_ACTIONS or
+            previous.playbackAction or next.playbackAction,
+        // 先加前一句再加后一句：AOSP SystemUI 按添加顺序排列卡片按钮，切句落在两端。
+        // 位置只是观感，点击语义由 mediaAction 决定，不依赖具体 ROM 的布局。
+        customActions = if (navigateByChapter) emptyList() else listOf(previous, next),
+    )
 }
 
 /**

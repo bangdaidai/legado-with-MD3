@@ -10,6 +10,7 @@ object CharacterPerformanceInstructionBuilder {
         CloudTtsProviderType.OpenAiSpeech,
         CloudTtsProviderType.GeminiTts,
         CloudTtsProviderType.Mimo,
+        CloudTtsProviderType.BreezeTts,
         CloudTtsProviderType.AlibabaCloud,
     )
 

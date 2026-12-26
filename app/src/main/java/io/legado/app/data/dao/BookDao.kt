@@ -24,7 +24,7 @@ data class GroupBookCount(
     val count: Int
 )
 
-private const val PRIVATE_GROUP_MASK =
+internal const val PRIVATE_GROUP_MASK =
     "(SELECT COALESCE(SUM(groupId), 0) FROM book_groups WHERE groupId > 0 AND isPrivate = 1)"
 
 private const val PUBLIC_GROUP_MASK =
@@ -244,6 +244,17 @@ FROM books
         """
     )
     fun flowBookShelfAudio(): Flow<List<BookShelfItem>>
+
+    /** 本地书排序指标计算所需的轻量投影（包含私密分组内的本地书，不拉取大文本简介）。 */
+    @Query(
+        """
+        SELECT bookUrl
+        FROM books
+        WHERE type & ${BookType.local} > 0
+          AND type & ${BookType.notShelf} = 0
+        """
+    )
+    suspend fun getLocalShelfBookUrls(): List<String>
 
     @Query(
         """
@@ -1012,6 +1023,9 @@ FROM books
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg book: Book)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun insertNewLocalBook(book: Book)
+
     @Update
     fun update(vararg book: Book)
 
@@ -1516,6 +1530,9 @@ FROM books
     // 私密判定取并集：books.isPrivate = 1（单本标记）∪ 所属私密分组。
     // 分组那一半由 PRIVATE_GROUP_MASK 在内存侧按位与得出，避免改动上面十几处投影。
 
+    @Query("SELECT bookUrl FROM books WHERE isPrivate = 1 OR (`group` & $PRIVATE_GROUP_MASK) <> 0")
+    fun flowPrivacyProtectedBookUrls(): Flow<List<String>>
+
     @Query("SELECT bookUrl FROM books WHERE isPrivate = 1")
     fun flowPrivateBookUrls(): Flow<List<String>>
 
@@ -1536,6 +1553,9 @@ FROM books
         """
     )
     fun privateFacts(bookUrl: String): PrivateBookFacts
+
+    @Query("SELECT COALESCE((SELECT `group` FROM books WHERE bookUrl = :bookUrl), 0) & $PRIVATE_GROUP_MASK")
+    fun privateGroupsForBook(bookUrl: String): Long
 
     @Query("UPDATE books SET isPrivate = :isPrivate WHERE bookUrl IN (:bookUrls)")
     suspend fun setBooksPrivate(bookUrls: Set<String>, isPrivate: Boolean)

@@ -72,6 +72,7 @@ import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
+import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
 
@@ -83,7 +84,8 @@ fun MyRouteScreen(
     viewModel: MyViewModel = koinViewModel(),
     onOpenSettings: () -> Unit,
     onNavigateToChat: () -> Unit,
-    onNavigate: (PrefClickEvent) -> Unit
+    onNavigate: (PrefClickEvent) -> Unit,
+    onBackClick: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -117,6 +119,7 @@ fun MyRouteScreen(
         onOpenSettings = onOpenSettings,
         onNavigateToChat = onNavigateToChat,
         onNavigate = onNavigate,
+        onBackClick = onBackClick,
     )
 }
 
@@ -128,6 +131,7 @@ fun MyScreen(
     onOpenSettings: () -> Unit,
     onNavigateToChat: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit,
+    onBackClick: (() -> Unit)? = null,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val pagerTopBarHost = LocalMainPagerTopBarHost.current
@@ -156,6 +160,11 @@ fun MyScreen(
             if (pagerTopBarHost == null) {
                 GlassMediumFlexibleTopAppBar(
                     title = stringResource(R.string.my),
+                    navigationIcon = {
+                        if (onBackClick != null) {
+                            TopBarNavigationButton(onClick = onBackClick)
+                        }
+                    },
                     actions = {},
                     scrollBehavior = scrollBehavior
                 )

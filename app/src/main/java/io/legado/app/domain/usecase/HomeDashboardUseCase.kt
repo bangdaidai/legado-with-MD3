@@ -8,6 +8,7 @@ import io.legado.app.domain.model.HomeDashboard
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomepageLayoutMode
 import io.legado.app.domain.model.MAX_DAILY_READING_GOAL_MINUTES
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +70,9 @@ class HomeDashboardUseCase(
     fun observeLayoutMode(): Flow<HomepageLayoutMode> =
         gateway.observeLayoutMode().map { HomepageLayoutMode.fromStorage(it) }
 
+    fun observeHeaderStyle(): Flow<BookshelfHeaderStyle> =
+        gateway.observeHeaderStyle()
+
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String) {
         gateway.updateSelectedSourceSetUrl(sourceUrl)
     }
@@ -103,6 +107,10 @@ class HomeDashboardUseCase(
         }
     }.distinctUntilChanged()
 
+    suspend fun updateHeaderStyle(style: BookshelfHeaderStyle) {
+        gateway.updateHeaderStyle(style)
+    }
+
     private fun currentDate(): Flow<String> = flow {
         while (true) {
             val now = clock.now()
@@ -119,7 +127,7 @@ class HomeDashboardUseCase(
     }.distinctUntilChanged()
 
     private companion object {
-        const val RECENT_BOOK_LIMIT = 7
+        const val RECENT_BOOK_LIMIT = 32
         const val MIN_DATE_REFRESH_DELAY_MILLIS = 1_000L
     }
 }

@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.data.entities.HttpTTS
@@ -62,6 +64,7 @@ import io.legado.app.domain.model.readaloud.CloudTtsProviderType
 import io.legado.app.domain.model.readaloud.ReadAloudVoice
 import io.legado.app.domain.model.readaloud.profile
 import io.legado.app.help.readaloud.ReadAloudVoiceTraits
+import io.legado.app.help.readaloud.playback.BreezeCloudTtsOptions
 import io.legado.app.help.readaloud.script.TtsRandomNumberStore
 import io.legado.app.help.readaloud.script.TtsScriptEngineClient
 import io.legado.app.help.readaloud.script.TtsScriptOption
@@ -1389,6 +1392,7 @@ private fun CloudTtsEngineEditorSheet(
         endSheetAction = SheetAction(
             onClick = { onIntent(CloudTtsIntent.Save) },
             icon = Icons.Default.Check,
+            enabled = !state.savingEngine,
             contentDescription = stringResource(R.string.save),
         ),
     ) { currentEditor ->
@@ -1442,6 +1446,14 @@ private fun CloudTtsEngineEditorContent(
                                         model = option.profile.defaultModel,
                                         region = option.profile.regionOptions.firstOrNull()
                                             .orEmpty(),
+                                        customVoicesText = if ((option == CloudTtsProviderType.BreezeTts ||
+                                            option == CloudTtsProviderType.FishAudio) &&
+                                            editor.customVoicesText.isBlank()
+                                        ) {
+                                            BreezeCloudTtsOptions.formatCustomVoicesText(editor.optionsJson)
+                                        } else {
+                                            editor.customVoicesText
+                                        },
                                     )
                                 )
                             }
@@ -1538,11 +1550,17 @@ private fun CloudTtsEngineEditorContent(
                 if (profile.modelOptions.isNotEmpty()) {
                     val modelTitle = stringResource(
                         R.string.cloud_tts_model_value,
-                        editor.model.ifBlank { "neural" }
-                    )
-                    val modelChoices = remember(profile) {
-                        profile.modelOptions.map { AppChoiceOption(it, it) }.toImmutableList()
-                    }
+                        editor.model.ifBlank { profile.defaultModel.ifBlank { "neural" } })
+                    val modelChoices = profile.modelOptions
+                        .map { model ->
+                            AppChoiceOption(
+                                model,
+                                if (provider == CloudTtsProviderType.FishAudio && model == "s2.1-pro") {
+                                    stringResource(R.string.cloud_tts_fish_paid_model, model)
+                                } else model,
+                            )
+                        }
+                        .toImmutableList()
                     AppChoiceDropdown(
                         options = modelChoices,
                         selectedId = editor.model,
@@ -1558,8 +1576,50 @@ private fun CloudTtsEngineEditorContent(
                             modifier = this.modifier.fillMaxWidth(),
                         )
                     }
+                    if (provider == CloudTtsProviderType.FishAudio && editor.model == "s2.1-pro-free") {
+                        AppText(
+                            text = stringResource(R.string.cloud_tts_fish_retired_model_warning),
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
                 } else {
                     Field(editor.model, { update(editor.copy(model = it)) }, profile.modelLabel)
+                }
+                if (provider == CloudTtsProviderType.BreezeTts) {
+                    AppTextField(
+                        value = editor.customVoicesText,
+                        onValueChange = { update(editor.copy(customVoicesText = it)) },
+                        label = stringResource(R.string.cloud_tts_breeze_custom_voices),
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppText(
+                        text = stringResource(R.string.cloud_tts_breeze_custom_voices_hint),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    Field(
+                        editor.optionsJson,
+                        { update(editor.copy(optionsJson = it)) },
+                        stringResource(R.string.cloud_tts_breeze_options_json)
+                    )
+                }
+                if (provider == CloudTtsProviderType.FishAudio) {
+                    AppTextField(
+                        value = editor.customVoicesText,
+                        onValueChange = { update(editor.copy(customVoicesText = it)) },
+                        label = stringResource(R.string.cloud_tts_fish_custom_voices),
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppText(
+                        text = stringResource(R.string.cloud_tts_fish_custom_voices_hint),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    Field(
+                        editor.optionsJson,
+                        { update(editor.copy(optionsJson = it)) },
+                        stringResource(R.string.cloud_tts_fish_options_json)
+                    )
                 }
                 if (provider == CloudTtsProviderType.Volcengine) {
                     Field(
@@ -1600,7 +1660,10 @@ private fun TtsVoicePresetEditorSheet(
         endSheetAction = SheetAction(
             onClick = { onIntent(CloudTtsIntent.Save) },
             icon = Icons.Default.Check,
-            enabled = editor?.voiceId?.isNotBlank() == true,
+            enabled = !state.savingVoice && (
+                editor?.voiceId?.isNotBlank() == true ||
+                    editor?.selectedVoiceIds?.isNotEmpty() == true
+            ),
             contentDescription = stringResource(R.string.save),
         ),
     ) { currentEditor ->
@@ -1614,15 +1677,18 @@ private fun TtsVoicePresetEditorContent(
     editor: TtsVoicePresetEditorUi,
     onIntent: (CloudTtsIntent) -> Unit,
 ) {
-    var voiceQuery by remember { mutableStateOf("") }
+    var voiceQuery by remember(editor.engineType, editor.engineId) { mutableStateOf("") }
     var manualVoiceIdVisible by remember(editor.engineId) { mutableStateOf(false) }
     val selectedVoice = state.discoveredVoices.firstOrNull { it.id == editor.voiceId }
     val selectedEngine = state.availableEngines.firstOrNull {
         it.engineType == editor.engineType && it.engineId == editor.engineId
     }
-    val filteredVoices = state.discoveredVoices.filter { voice ->
-        voiceQuery.isBlank() || voice.label.contains(voiceQuery, ignoreCase = true) ||
-            voice.id.contains(voiceQuery, ignoreCase = true)
+    val remoteSearchMatches = state.remoteSearchQuery == voiceQuery.trim() && voiceQuery.isNotBlank()
+    val filteredVoices = if (remoteSearchMatches) state.discoveredVoices else {
+        state.discoveredVoices.filter { voice ->
+            voiceQuery.isBlank() || voice.label.contains(voiceQuery, ignoreCase = true) ||
+                voice.id.contains(voiceQuery, ignoreCase = true)
+        }
     }
     fun update(value: TtsVoicePresetEditorUi) = onIntent(CloudTtsIntent.UpdateVoiceEditor(value))
 
@@ -1633,7 +1699,9 @@ private fun TtsVoicePresetEditorContent(
             if (editor.engineId.isNotBlank()) {
                 item {
                     EngineSectionTitle(R.string.cloud_tts_step_voice)
-                    if (editor.editingVoiceId == null && state.discoveredVoices.isNotEmpty()) {
+                    if (editor.editingVoiceId == null &&
+                        (state.discoveredVoices.isNotEmpty() || selectedEngine?.remoteCatalog == true)
+                    ) {
                         SearchBar(
                             query = voiceQuery,
                             onQueryChange = { voiceQuery = it },
@@ -1643,6 +1711,17 @@ private fun TtsVoicePresetEditorContent(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                         )
+                        if (selectedEngine?.remoteCatalog == true && voiceQuery.isNotBlank()) {
+                            MediumTonalButton(
+                                onClick = { onIntent(CloudTtsIntent.SearchVoices(voiceQuery)) },
+                                enabled = !state.discovering,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                text = stringResource(
+                                    R.string.cloud_tts_search_remote_voices,
+                                    voiceQuery.trim(),
+                                ),
+                            )
+                        }
                     }
                     if (state.discovering) {
                         AppText(stringResource(R.string.cloud_tts_loading_voices), Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
@@ -1654,8 +1733,10 @@ private fun TtsVoicePresetEditorContent(
                     // 同一引擎可以有多个同名音色（小米引擎的 Voice.name 就只有「zh」这种），
                     // 只用 id 当 key 会让 LazyColumn 直接崩溃
                     items(filteredVoices, key = { "${it.id}|${it.locale}" }) { voice ->
+                        val titleText = voice.label.substringBefore(" · ")
+                        val isBatchSelected = voice.id in editor.selectedVoiceIds
                         VoiceCardItem(
-                            title = voice.label.substringBefore(" · "),
+                            title = titleText,
                             // 第一行：名字 + 语言/风格小标记
                             tags = {
                                 Row(
@@ -1704,7 +1785,7 @@ private fun TtsVoicePresetEditorContent(
                                         container = LegadoTheme.colorScheme.surfaceVariant,
                                         content = LegadoTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    if (voice.id == editor.voiceId) {
+                                    if (voice.id == editor.voiceId || isBatchSelected) {
                                         VoiceTraitTag(
                                             text = stringResource(R.string.cloud_tts_selected),
                                             container = LegadoTheme.colorScheme.primaryContainer,
@@ -1714,14 +1795,34 @@ private fun TtsVoicePresetEditorContent(
                                 }
                             },
                             trailingContent = {
-                                MediumTonalButton(
-                                    onClick = {
-                                        onIntent(CloudTtsIntent.PreviewCandidateVoice(voice.id))
-                                    },
-                                    selected = state.previewingCandidateVoiceId == voice.id,
-                                    icon = Icons.Default.PlayArrow,
-                                    contentDescription = stringResource(R.string.voice_preview),
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    MediumTonalButton(
+                                        onClick = {
+                                            onIntent(CloudTtsIntent.PreviewCandidateVoice(voice.id))
+                                        },
+                                        selected = state.previewingCandidateVoiceId == voice.id,
+                                        icon = Icons.Default.PlayArrow,
+                                        contentDescription = stringResource(R.string.voice_preview),
+                                    )
+                                    // 支持一次录入多条音色的引擎（如自定义 voices 文本）才有批量勾选
+                                    if (editor.supportsMultiVoiceInput) {
+                                        MediumTonalButton(
+                                            onClick = {
+                                                onIntent(CloudTtsIntent.ToggleDiscoveredVoiceSelection(voice.id))
+                                            },
+                                            modifier = Modifier.semantics { selected = isBatchSelected },
+                                            selected = isBatchSelected,
+                                            icon = Icons.Default.Check,
+                                            contentDescription = stringResource(
+                                                R.string.cloud_tts_batch_select_voice_a11y,
+                                                titleText,
+                                            ),
+                                        )
+                                    }
+                                }
                             },
                             onClick = { onIntent(CloudTtsIntent.SelectVoice(voice.id)) },
                         )
@@ -1753,16 +1854,32 @@ private fun TtsVoicePresetEditorContent(
                     }
                     if (manualVoiceIdVisible && editor.editingVoiceId == null &&
                         editor.engineType == ReadAloudVoice.ENGINE_CLOUD) {
-                        Field(
-                            editor.voiceId,
-                            { update(editor.copy(voiceId = it.trim())) },
-                            stringResource(R.string.cloud_tts_native_voice_id),
+                        AppTextField(
+                            value = editor.voiceId,
+                            onValueChange = { update(editor.copy(voiceId = it)) },
+                            label = stringResource(R.string.cloud_tts_native_voice_id),
+                            singleLine = !editor.supportsMultiVoiceInput,
+                            minLines = if (editor.supportsMultiVoiceInput) 2 else 1,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         AppText(
-                            stringResource(R.string.cloud_tts_manual_voice_hint),
+                            if (editor.supportsMultiVoiceInput) {
+                                "${stringResource(R.string.cloud_tts_manual_voice_hint)}\n${stringResource(R.string.cloud_tts_manual_multi_voice_hint)}"
+                            } else {
+                                stringResource(R.string.cloud_tts_manual_voice_hint)
+                            },
                             Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             style = LegadoTheme.typography.labelSmall,
                             color = LegadoTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (editor.selectedVoiceIds.size > 1) {
+                        AppText(
+                            stringResource(
+                                R.string.cloud_tts_batch_selected_hint,
+                                editor.selectedVoiceIds.size,
+                            ),
+                            Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                         )
                     }
                     EngineSectionTitle(R.string.cloud_tts_step_preset)
@@ -1921,7 +2038,9 @@ private fun TtsVoicePresetEditorContent(
                                 )
                             }
                         }
-                        Field(editor.instructions, { update(editor.copy(instructions = it)) }, stringResource(R.string.cloud_tts_instructions))
+                        if (editor.supportsInstructions) {
+                            Field(editor.instructions, { update(editor.copy(instructions = it)) }, stringResource(R.string.cloud_tts_instructions))
+                        }
                         TinySwitchSettingItem(
                             title = stringResource(R.string.cloud_tts_automatic_emotion),
                             description = stringResource(R.string.cloud_tts_automatic_emotion_summary),

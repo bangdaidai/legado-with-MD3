@@ -6,7 +6,6 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
 import com.google.android.material.color.MaterialColors
 import io.legado.app.domain.gateway.AppShellSettingsGateway
-import io.legado.app.domain.gateway.ThemeSettingsGateway
 import io.legado.app.model.ReadSessionState
 import io.legado.app.utils.BitmapUtils
 import io.legado.app.utils.FileUtils
@@ -22,7 +21,6 @@ import java.io.File
 object ReadStyleResolver {
 
     private val shellGateway by lazy { GlobalContext.get().get<AppShellSettingsGateway>() }
-    private val themeGateway by lazy { GlobalContext.get().get<ThemeSettingsGateway>() }
 
     private val isNightThemeCompat: Boolean
         get() = when (shellGateway.currentSettings.themeMode) {
@@ -31,8 +29,8 @@ object ReadStyleResolver {
             else -> sysConfiguration.isNightMode
         }
 
-    private val isEInkModeCompat: Boolean
-        get() = themeGateway.currentSettings.appTheme == "4"
+    internal val isEInkMode: Boolean
+        get() = AppConfig.isEInkMode
 
     enum class ReadStyleMode {
         Day,
@@ -47,11 +45,11 @@ object ReadStyleResolver {
 
     fun currentMode(): ReadStyleMode {
         val isNightTheme = ReadSessionState.isDarkThemeOverride ?: isNightThemeCompat
-        return resolveReadStyleMode(isEInkModeCompat, isNightTheme)
+        return resolveReadStyleMode(isEInkMode, isNightTheme)
     }
 
     fun currentMode(isNightTheme: Boolean): ReadStyleMode {
-        return resolveReadStyleMode(isEInkModeCompat, isNightTheme)
+        return resolveReadStyleMode(isEInkMode, isNightTheme)
     }
 
     fun isNightTheme(): Boolean {
@@ -81,7 +79,7 @@ object ReadStyleResolver {
         return currentBackground(config, currentMode(isNightTheme))
     }
 
-    private fun currentBackground(
+    internal fun currentBackground(
         config: ReadBookConfig.Config,
         mode: ReadStyleMode
     ): ReadBackground {
@@ -187,13 +185,16 @@ object ReadStyleResolver {
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 internal fun resolveReadStyleMode(
     isEInkMode: Boolean,
     isNightTheme: Boolean
 ): ReadStyleResolver.ReadStyleMode {
-    return when {
-        isEInkMode -> ReadStyleResolver.ReadStyleMode.EInk
-        isNightTheme -> ReadStyleResolver.ReadStyleMode.Night
-        else -> ReadStyleResolver.ReadStyleMode.Day
+    // 电纸书模式不再单独维护一套阅读配色，日间/夜间配置直接生效，
+    // 这样「阅读背景」（含背景图）在电纸书模式下同样可用。
+    return if (isNightTheme) {
+        ReadStyleResolver.ReadStyleMode.Night
+    } else {
+        ReadStyleResolver.ReadStyleMode.Day
     }
 }

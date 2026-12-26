@@ -162,7 +162,8 @@ class ChangeBookSourceUseCase(
         }
         TagManager.updateTagsOnSourceChange(newBook)
         if (reloadReader && effectiveOptions.migrateChapters) {
-            ReadBook.onChapterListUpdated(newBook)
+            // 显式带上旧 bookUrl：换源已删旧行插新行，只传新书的话阅读会话认不出自己被替换过
+            ReadBook.onChapterListUpdated(newBook, oldBookUrl)
         }
         // bookUrl 变了就是一次书籍替换：旧行已被删除，任何仍持有旧 bookUrl 的页面必须改绑到新书
         if (oldBookUrl != newBook.bookUrl) {

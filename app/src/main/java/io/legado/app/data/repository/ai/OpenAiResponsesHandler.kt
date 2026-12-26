@@ -262,16 +262,26 @@ class OpenAiResponsesHandler : AiProtocolHandler {
             "AI provider configuration incomplete: baseUrl and apiKey are required"
         }
         val keyRotator = KeyRotator(provider.apiKey)
-        return tryModelsEndpoints(
-            provider = provider,
-            trace = trace,
-            authHeaders = mapOf(
-                "Authorization" to "Bearer ${keyRotator.currentKey}",
-                "Content-Type" to "application/json"
-            )
-        ) { body ->
-            val json = GSON.fromJson(body, OpenAiModelsResponse::class.java)
-            json?.data.toAvailableModels()
+        val modelsUrl = provider.modelsPath?.let { provider.baseUrl + it }
+            ?: provider.modelsUrl
+            ?: (provider.baseUrl + "/models")
+        return retryWithBackoff(maxAttempts = 2, keyRotator = keyRotator) {
+            val response = okHttpClient.newCallStrResponse {
+                url(modelsUrl)
+                addHeaders(
+                    provider.aiRequestHeaders(
+                        sessionId = null,
+                        protocolHeaders = mapOf(
+                            "Authorization" to "Bearer ${keyRotator.currentKey}",
+                            "Content-Type" to "application/json"
+                        )
+                    )
+                )
+            }
+            if (!response.isSuccessful()) {
+                throw AiHttpException(response.code(), response.httpErrorMessage())
+            }
+            parseModelsResponse(response.body)
         }
     }
 }
@@ -380,26 +390,4 @@ private fun JsonObject.extractResponsesReasoning(): String? {
         }
         ?.joinToString("")
         ?.takeIf { it.isNotBlank() }
-}
-
-private fun List<OpenAiModelItem>?.toAvailableModels(): List<AiAvailableModel> {
-    return orEmpty()
-        .mapNotNull { item ->
-            val id = item.id?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            AiAvailableModel(
-                id = id,
-                name = item.display_name?.takeIf { it.isNotBlank() }
-                    ?: item.displayName?.takeIf { it.isNotBlank() }
-                    ?: item.name?.takeIf { it.isNotBlank() }
-                    ?: id,
-                contextWindow = item.context_window ?: item.contextWindow ?: 0,
-                maxOutputTokens = item.max_tokens
-                    ?: item.maxTokens
-                    ?: item.max_output_tokens
-                    ?: item.maxOutputTokens
-                    ?: 0
-            )
-        }
-        .distinctBy { it.id }
-        .sortedBy { it.name.lowercase() }
 }

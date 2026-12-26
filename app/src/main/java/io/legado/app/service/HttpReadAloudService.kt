@@ -21,8 +21,10 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.PlayerMessage
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.Downloader
@@ -82,7 +84,9 @@ import io.legado.app.help.readaloud.playback.HttpTtsAudioSynthesizer
 import io.legado.app.help.readaloud.playback.ScriptTtsAudioSynthesizer
 import io.legado.app.help.readaloud.script.isScriptEngine
 import io.legado.app.help.readaloud.playback.HttpTtsEmotionMapper
+import io.legado.app.help.readaloud.playback.PlaybackSpeedLimits
 import io.legado.app.help.readaloud.playback.ReadAloudAudioStore
+import io.legado.app.help.readaloud.playback.SpeechLevelProcessor
 import io.legado.app.help.readaloud.playback.SystemTtsFileSynthesizer
 import io.legado.app.help.readaloud.playback.httpTtsAudioCacheSourceKey
 import io.legado.app.model.ReadAloud
@@ -148,9 +152,12 @@ class HttpReadAloudService : BaseReadAloudService(),
     /**
      * 全局语速倍率, 由设置里的朗读语速换算而来, 在播放端 (ExoPlayer) 变速,
      * 对所有来源的音频 (http/系统/云端合成) 统一生效。
+     *
+     * ExoPlayer 的默认音频链路在 DefaultAudioSink.setPlaybackParameters() 里把倍率夹到
+     * 8.0×；这里先按同一上限收敛，保证进度估算与 UI 显示的倍率一致。
      */
     private val globalPlaybackSpeed: Float
-        get() = (speechRatePlay + 5) / 10f
+        get() = ((speechRatePlay + 5) / 10f).coerceAtMost(PlaybackSpeedLimits.EXOPLAYER_MAX)
 
     /**
      * 源级合成语速倍率, 仅当源接口支持语速参数 ({{speakSpeed}}) 时影响返回的音频。
@@ -169,8 +176,22 @@ class HttpReadAloudService : BaseReadAloudService(),
         val contentList: List<String>,
     )
 
+    private val speechLevels = SpeechLevelProcessor(readAloudSettings.readAloudLoudnessBalance)
+
     private val exoPlayer: ExoPlayer by lazy {
-        ExoPlayer.Builder(this).build()
+        val renderers = object : DefaultRenderersFactory(this) {
+            // Keep in sync with DefaultRenderersFactory.buildAudioSink when updating Media3.
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ) = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setAudioProcessors(arrayOf(speechLevels))
+                .build()
+        }
+        ExoPlayer.Builder(this, renderers).build()
     }
 
     /** 变声器的会话级效果（混响 / 带通）挂在朗读播放器上，随当前条切换。 */
@@ -226,9 +247,13 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
     }
 
-    /** 某一句应该有的播放参数：这一句的音高/语速 × 全局语速。 */
+    /** 某一句应该有的播放参数：这一句的音高/语速 × 全局语速，最终再按 ExoPlayer 链路封顶。 */
     private fun playbackParametersFor(index: Int) =
-        VoiceEffectAudio.parameters(cueEffect(index), globalPlaybackSpeed)
+        VoiceEffectAudio.parameters(
+            cueEffect(index),
+            globalPlaybackSpeed,
+            PlaybackSpeedLimits.EXOPLAYER_MAX,
+        )
 
     /**
      * 换句时把这一句的音高/语速设到播放器上。
@@ -388,6 +413,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         lifecycleScope.launch {
             readAloudSettingsGateway.settings.collectLatest {
                 readAloudSettings = it
+                speechLevels.enabled = it.readAloudLoudnessBalance
                 // 全局语速为播放端变速, 设置变化即时生效, 无需重新合成
                 applyCueVoiceEffect(nowSpeak)
             }
@@ -1688,15 +1714,15 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     /**
      * 这一章能不能走流式输出。
- *
- * 流式路径只有 HTTP 源能执行：只要有一条 cue 被路由到系统合成或云端合成，就必须走
- * 文件合成（先把音频造出来再喂给播放器），否则那条 cue 会被降级成"HTTP 源 + 空音色"，
- * 界面上写着一个音色名、耳朵里是引擎默认声。
- *
- * 没有 HTTP 源时直接判否并说明原因：原来的写法在探测里 `?: return@any false`，
- * 会静默选上流式，然后第一行就抛 `NoStackTraceException("tts is null")`。
- */
-private fun canStreamPlayback(): Boolean {
+     *
+     * 流式路径只有 HTTP 源能执行：只要有一条 cue 被路由到系统合成或云端合成，就必须走
+     * 文件合成（先把音频造出来再喂给播放器），否则那条 cue 会被降级成"HTTP 源 + 空音色"，
+     * 界面上写着一个音色名、耳朵里是引擎默认声。
+     *
+     * 没有 HTTP 源时直接判否并说明原因：原来的写法在探测里 `?: return@any false`，
+     * 会静默选上流式，然后第一行就抛 `NoStackTraceException("tts is null")`。
+     */
+    private fun canStreamPlayback(): Boolean {
         if (!readAloudSettings.streamReadAloudAudio) return false
         val httpTts = ReadAloud.httpTTS ?: run {
             AppLog.put("流式朗读需要一个已配置的 TTS 源，当前没有，已改用文件合成")
@@ -2300,3 +2326,7 @@ private const val AUDIO_DOWNLOAD_SENTENCE_TIMEOUT_MS = 120_000L
  * 回退到 [HttpReadAloudService.play] 完整重播，不能让朗读停死在这里。
  */
 private const val SPEAK_FILE_WAIT_MILLIS = 60_000L
+
+internal fun needsFileSynthesis(engineTypes: Iterable<String>): Boolean = engineTypes.any {
+    it == ReadAloudVoice.ENGINE_SYSTEM || it == ReadAloudVoice.ENGINE_CLOUD
+}

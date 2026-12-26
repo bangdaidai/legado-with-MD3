@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.FabPosition as MiuixFabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 
+/** Opaque canvas color for effects that can blend directly into a solid page. */
+internal val LocalScaffoldBackgroundColor = staticCompositionLocalOf { Color.Unspecified }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(
@@ -96,6 +100,7 @@ fun AppScaffold(
 ) {
     val isDark = LegadoTheme.isDark
     val configuration = LocalAppUiConfiguration.current
+    val eInkGlobalMode = configuration.appShell.eInkGlobalMode
     val themeSettings = configuration.theme
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
     val composeEngine = LegadoTheme.composeEngine
@@ -103,9 +108,10 @@ fun AppScaffold(
     val hazeState = if (composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) {
         remember { HazeState() }
     } else null
-    val nativeSamplingSupported = !disableContentSampling &&
+    val nativeSamplingSupported = !eInkGlobalMode && !disableContentSampling &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val liquidGlassEnabled = composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"
+    val liquidGlassEnabled = !eInkGlobalMode && composeEngine == ComposeEngine.Material &&
+        topBar != null && themeSettings.topBarButtonStyle == "liquid"
     val backdropBaseColor = LegadoTheme.colorScheme.background
     // COUI 的顶栏材质是外观的一部分，不再受 enableBlur 控制。
     val couiBackdrop = if (composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported() &&
@@ -123,24 +129,19 @@ fun AppScaffold(
     val density = LocalDensity.current
     val miuixEngine = composeEngine == ComposeEngine.Miuix
     val miuixSurfaceColor = MiuixTheme.colorScheme.surface
-    // Miuix 的顶/底栏模糊同样常开，enableBlur 只作用于 Material / Mochi。
     val miuixBarBlur = miuixEngine && nativeSamplingSupported && hasBars
     val miuixGlassMenus = miuixEngine && themeSettings.useHyperOs4Components &&
         ThemeResolver.isBlurSupported()
     val miuixBackdrop = if (nativeSamplingSupported && (miuixBarBlur || miuixGlassMenus)) {
-        rememberMiuixLayerBackdrop {
-            // The scaffold surface sits outside this recording. Match its visible base color.
-            drawRect(miuixSurfaceColor)
-            drawContent()
-        }
+        // The scaffold surface sits outside this recording. Match its visible base color.
+        rememberMiuixLayerBackdrop(backgroundColor = miuixSurfaceColor)
     } else null
     val mochiTopBarGlassEnabled = composeEngine == ComposeEngine.Mochi &&
         nativeSamplingSupported && topBar != null && themeSettings.mochiTopBarLiquidGlass
     val mochiScrollBlur = composeEngine == ComposeEngine.Mochi &&
         nativeSamplingSupported && topBar != null && themeSettings.mochiScrollEdgeBlurEnabled
     val mochiScrollProgress = if (mochiScrollBlur) remember { mutableStateOf<() -> Float>({ 1f }) } else null
-    val mochiBackdrop = if (composeEngine == ComposeEngine.Mochi && nativeSamplingSupported &&
-        (mochiTopBarGlassEnabled || bottomBar != null && configuration.appShell.useFloatingBottomBarLiquidGlass)) {
+    val mochiBackdrop = if (mochiTopBarGlassEnabled) {
         rememberMochiBackdrop(backdropBaseColor)
     } else null
     val mochiRegistry = LocalMochiBackdropRegistry.current
@@ -193,6 +194,11 @@ fun AppScaffold(
         LocalMochiBackdrop provides mochiBackdrop,
         LocalMochiScrollBlurProgress provides mochiScrollProgress,
         LocalAppGlassOverlay provides glassOverlay,
+        LocalScaffoldBackgroundColor provides when {
+            hasImageBg -> Color.Unspecified
+            miuixEngine -> miuixContainerColor
+            else -> containerColor
+        },
     ) {
         when (composeEngine) {
             ComposeEngine.Miuix -> {

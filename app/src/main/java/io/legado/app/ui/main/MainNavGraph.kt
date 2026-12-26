@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelStore
@@ -41,6 +42,7 @@ import io.legado.app.core.ui.morph.BookCoverMorphAnchors
 import io.legado.app.core.ui.morph.isAnchorVisibleInScreen
 import io.legado.app.core.ui.player.PlayerMorphAppearance
 import io.legado.app.core.ui.player.PlayerMorphHost
+import io.legado.app.domain.model.AiChatReadingContext
 import io.legado.app.domain.model.BookSearchScope
 import io.legado.app.domain.model.PlaybackCapsuleSource
 import io.legado.app.domain.model.PlaybackCapsuleState
@@ -62,7 +64,6 @@ import io.legado.app.ui.main.bookshelf.toLightBook
 import io.legado.app.ui.main.my.authorManage.AuthorDetailRouteScreen
 import io.legado.app.ui.main.my.authorManage.AuthorManageRouteScreen
 import io.legado.app.ui.ai.chat.AiChatRouteScreen
-import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.ui.book.audio.AudioPlayEffect
 import io.legado.app.ui.book.audio.AudioPlayIntent
 import io.legado.app.ui.book.audio.AudioPlayScreenContent
@@ -200,6 +201,8 @@ import io.legado.app.ui.login.SourceLoginIntent
 import io.legado.app.ui.login.SourceLoginRoute
 import io.legado.app.ui.login.SourceLoginType
 import io.legado.app.ui.login.SourceLoginViewModel
+import io.legado.app.ui.main.my.MyRouteScreen
+import io.legado.app.ui.main.my.PrefClickEvent
 import io.legado.app.ui.replace.ReplaceRuleRouteScreen
 import io.legado.app.ui.replace.edit.ReplaceEditRouteScreen
 import io.legado.app.ui.replace.edit.ReplaceEditViewModel
@@ -222,7 +225,6 @@ import io.legado.app.utils.openUrl
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.toastOnUi
-import io.legado.app.utils.toggleSystemBar
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.collectLatest
@@ -265,7 +267,7 @@ private fun bookInfoEntryMetadata(predictiveBackEnabled: Boolean) = metadata {
     }
 }
 
-/** Keep parent overlays composed while NavDisplay leaves animation to the search scene or player host. */
+/** Keep parent overlays composed while the destination owns its presentation. */
 private fun modalOverlayEntryMetadata(): Map<String, Any> =
     ModalOverlaySceneStrategy.modalOverlay() + metadata {
         put(NavDisplay.TransitionKey) { EnterTransition.None togetherWith ExitTransition.None }
@@ -325,6 +327,7 @@ fun MainActivity.mainEntryProvider(
     navigateToRoute: (NavKey) -> Unit,
     panesEnabled: Boolean,
     onNavigationRailWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit,
+    onHomeFullScreenOverlayVisibleChanged: (Boolean) -> Unit = {},
     onNavigateBack: () -> Unit,
     /**
      * 「胶囊 ↔ 听书播放页」的形变状态。
@@ -561,6 +564,7 @@ fun MainActivity.mainEntryProvider(
             homePlaybackCapsuleEnabled = homePlaybackCapsuleEnabled,
             capsuleAnchorPreview = capsuleAnchorPreview,
             onNavigationRailWidthChanged = onNavigationRailWidthChanged,
+            onHomeFullScreenOverlayVisibleChanged = onHomeFullScreenOverlayVisibleChanged,
             onMainDestinationChanged = {
                 if (panesEnabled) onNavigateToRoute(MainRouteHome)
             },
@@ -810,7 +814,7 @@ onNavigateToAuthorManagement = {
     }
 
     entry<MainRouteSettingsTheme> {
-        SettingsDestinationContent(SettingsSearchPage.Theme, onNavigateBack)
+        SettingsDestinationContent(SettingsSearchPage.Theme, onNavigateBack, useNavigationRail = useRail)
     }
 
     entry<MainRouteSettingsBackup> {
@@ -847,7 +851,7 @@ onNavigateToAuthorManagement = {
     entry<MainRouteAiChat> { route ->
         val readingContext = remember(route) {
             route.bookUrl?.takeIf { it.isNotBlank() }?.let { bookUrl ->
-                AiReadingContext(
+                AiChatReadingContext(
                     bookUrl = bookUrl,
                     bookName = route.bookName.orEmpty(),
                     bookAuthor = route.bookAuthor.orEmpty(),
@@ -946,7 +950,15 @@ onNavigateToAuthorManagement = {
 
     entry<MainRouteCacheMaintenance> {
         CacheMaintenanceRouteScreen(
-            onBackClick = { onNavigateBack() }
+            onBackClick = { onNavigateBack() },
+            onOpenLocalBook = { onNavigateToRoute(MainRouteReadBook(bookUrl = it)) },
+            onOpenPasswordSettings = { onNavigateToRoute(MainRouteSettingsPrivate) },
+            onOpenRecoveredChapter = {
+                onNavigateToRoute(MainRouteReadBook(
+                    bookUrl = it.bookUrl, recoveredChapter = it.target, recoveredDigest = it.digest,
+                    chapterIndex = it.target.index, chapterPos = 0, chapterChanged = true,
+                ))
+            },
         )
     }
 
@@ -956,7 +968,7 @@ onNavigateToAuthorManagement = {
         // A legacy reading intent can carry a book URL or request the last-read book.
         // Resolve it before composing the text reader so it never starts a manga as text.
         val bookRepository = org.koin.compose.koinInject<io.legado.app.data.repository.BookRepository>()
-        var routeChecked by remember(route) { mutableStateOf(false) }
+        var routeChecked by rememberSaveable(route) { mutableStateOf(false) }
         val isTopRoute = backStack.lastOrNull() == route
         LaunchedEffect(route, isTopRoute) {
             if (!isTopRoute || routeChecked) return@LaunchedEffect
@@ -993,6 +1005,7 @@ onNavigateToAuthorManagement = {
                     // 画布在首次组合就会请求分页，本路由要开哪本书必须随构造就位：
                     // 那期间 ReadBook 单例里可能还是上一本书的章节。
                     routeBookUrl = route.bookUrl,
+                    canControlSystemBars = ::isForegroundReadBookHost,
                 )
             }
             ReaderPerfTrace.marker("nav.controller.ready")
@@ -1002,6 +1015,10 @@ onNavigateToAuthorManagement = {
                     bookUrl = route.bookUrl,
                     inBookshelf = route.inBookshelf,
                     chapterChanged = route.chapterChanged,
+                    recoveredChapter = route.recoveredChapter,
+                    recoveredDigest = route.recoveredDigest,
+                    chapterIndex = route.chapterIndex,
+                    chapterPos = route.chapterPos,
                 )
             }
             val effectsReady = remember(readBookViewModel) { CompletableDeferred<Unit>() }
@@ -1148,10 +1165,16 @@ onNavigateToAuthorManagement = {
                 },
             )
 
+            DisposableEffect(route, controller) {
+                registerReadBookHost(route, controller)
+                onDispose {
+                    unregisterReadBookHost(route, controller)
+                    navRouteTracker.onBackStackChanged(backStack)
+                    setupSystemBar()
+                }
+            }
+
             DisposableEffect(controller, lifecycleOwner, route.readAloud) {
-                activeReadBookInputHandler = controller
-                activeReadBookRoute = route
-                MainActivity.hasActiveReadBookRoute = true
                 controller.onClose = { onNavigateBack() }
                 controller.onStartContentLoadFinish = {
                     if (route.readAloud) {
@@ -1174,16 +1197,8 @@ onNavigateToAuthorManagement = {
                     pauseReader()
                     readBookViewModel.onIntent(ReadBookIntent.OnDispose)
                     lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-                    if (activeReadBookInputHandler === controller) {
-                        activeReadBookInputHandler = null
-                    }
-                    if (activeReadBookRoute == route) {
-                        activeReadBookRoute = null
-                    }
-                    MainActivity.hasActiveReadBookRoute = false
                     controller.onClose = null
                     controller.clearTts()
-                    this@mainEntryProvider.toggleSystemBar(configuration.appShell.showStatusBar)
                 }
             }
 
@@ -1354,7 +1369,7 @@ onNavigateToAuthorManagement = {
     }
 
     entry<MainRouteSearchContent>(
-        metadata = modalOverlayEntryMetadata() + ModalOverlaySceneStrategy.searchSlide()
+        metadata = modalOverlayEntryMetadata()
     ) { route ->
         val viewModel = koinViewModel<SearchContentViewModel>(
             key = "SearchContent:${route.bookUrl}",
@@ -1363,9 +1378,8 @@ onNavigateToAuthorManagement = {
         SearchContentRouteScreen(
             viewModel = viewModel,
             isTopRoute = backStack.lastOrNull() == route,
-            predictiveBackEnabled = configuration.appShell.predictiveBackEnabled,
             autoFocus = route.autoFocus,
-            onBack = { onNavigateBack() },
+            onBack = { if (backStack.lastOrNull() == route) onNavigateBack() },
         )
     }
 
@@ -1482,6 +1496,9 @@ onNavigateToAuthorManagement = {
                         rssTitle = article.title,
                     )
                 )
+            },
+            onFullscreenChanged = { fullscreen ->
+                updateRssReadFullscreen(route, fullscreen)
             },
         )
     }
@@ -1625,6 +1642,12 @@ onNavigateToAuthorManagement = {
                         sharedCoverKey = route.sharedCoverKey ?: bookCoverSharedElementKey(bookUrl),
                     )
                 )
+            },
+            onOpenRecoveredChapter = {
+                onNavigateToRoute(MainRouteReadBook(
+                    bookUrl = it.bookUrl, recoveredChapter = it.target, recoveredDigest = it.digest,
+                    chapterIndex = it.target.index, chapterPos = 0, chapterChanged = true,
+                ))
             },
             onOpenMangaReader = { bookUrl, inBookshelf, chapterChanged, _, _ ->
                 onNavigateToRoute(
@@ -2397,6 +2420,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
     page: SettingsSearchPage,
     onNavigateBack: () -> Unit,
     startAtMangaTranslation: Boolean = false,
+    useNavigationRail: Boolean = false,
 ) {
     when (page) {
         SettingsSearchPage.Reading -> {
@@ -2411,7 +2435,8 @@ private fun MainEntryNavigation.SettingsDestinationContent(
             ThemeConfigRouteScreen(
                 onBackClick = { onNavigateBack() },
                 onNavigateToCustomTheme = { pushRoute(MainRouteSettingsCustomTheme) },
-                onNavigateToThemeManage = { pushRoute(MainRouteSettingsThemeManage) }
+                onNavigateToThemeManage = { pushRoute(MainRouteSettingsThemeManage) },
+                useNavigationRail = useNavigationRail,
             )
         }
         SettingsSearchPage.Other -> {
@@ -2495,6 +2520,38 @@ private fun MainEntryNavigation.SettingsDestinationContent(
         }
         SettingsSearchPage.Lab -> {
             LabConfigRouteScreen(onBackClick = { onNavigateBack() })
+        }
+        SettingsSearchPage.My -> {
+            val context = LocalContext.current
+            MyRouteScreen(
+                onOpenSettings = { onNavigateToRoute(MainRouteSettings) },
+                onNavigateToChat = { onNavigateToRoute(MainRouteAiChat()) },
+                onNavigate = { event ->
+                    when (event) {
+                        PrefClickEvent.OpenBookCacheManage -> onNavigateToRoute(MainRouteBookCacheManage)
+                        PrefClickEvent.OpenBookSourceManage -> onNavigateToRoute(MainRouteBookSourceManage())
+                        PrefClickEvent.OpenReplaceRules -> onNavigateToRoute(MainRouteReplaceRules())
+                        PrefClickEvent.OpenReadRecord -> onNavigateToRoute(MainRouteReadRecord)
+                        PrefClickEvent.OpenHighlightTagRule -> onNavigateToRoute(MainRouteHighlightTagRule)
+                        PrefClickEvent.OpenDictRule -> onNavigateToRoute(MainRouteDictRule)
+                        PrefClickEvent.OpenTxtTocRule -> onNavigateToRoute(MainRouteTxtTocRule())
+                        PrefClickEvent.OpenAllBookmark -> onNavigateToRoute(MainRouteAllBookmark)
+                        PrefClickEvent.OpenAbout -> onNavigateToRoute(MainRouteAbout)
+                        is PrefClickEvent.OpenUrl -> context.startActivity(
+                            Intent(Intent.ACTION_VIEW, event.url.toUri())
+                        )
+                        is PrefClickEvent.CopyUrl -> context.sendToClip(event.url)
+                        is PrefClickEvent.StartActivity -> context.startActivity(
+                            Intent(context, event.destination).apply {
+                                event.configTag?.let { putExtra("configTag", it) }
+                            }
+                        )
+                        PrefClickEvent.ExitApp -> (context as? Activity)?.finish()
+                        PrefClickEvent.ToggleWebService -> Unit
+                    }
+                },
+                onBackClick = onNavigateBack,
+            )
         }
         SettingsSearchPage.AiSummary -> {
             AiSummaryConfigRouteScreen(onBackClick = { onNavigateBack() })

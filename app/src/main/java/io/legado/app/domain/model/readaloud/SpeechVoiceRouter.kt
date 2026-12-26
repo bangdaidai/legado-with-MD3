@@ -11,19 +11,23 @@ data class SpeechEngineRoute(
  *
  * 只做能力过滤（引擎类型、启用/可用/未排除），不做目录校验：音色在引擎里到底
  * 叫什么、setVoice 收不收，要等播放后端真的把它送进引擎才知道，那部分由后端补报。
+ *
+ * `cue` 为空表示播放队列还是空的（例如刚开朗读、队列尚未构建）：此时不过滤任何候选，
+ * 直接把默认路由当作实际发声结果，音色 id 沿用旧的 `runtime-http:` 形态，
+ * 以免已有云端音频缓存的键全部失效。
  */
 object SpeechVoiceRouter {
 
     fun route(
-        cue: ReadAloudPlaybackCue,
+        cue: ReadAloudPlaybackCue?,
         supportedEngineTypes: Set<String>,
         defaultRoute: SpeechEngineRoute,
         isExecutable: (ReadAloudVoice) -> Boolean = { true },
     ): SpeechVoiceOutcome {
-        val planned = cue.voice
+        val planned = cue?.voice
         val candidates = buildList {
             add(planned)
-            addAll(cue.fallbackVoices)
+            addAll(cue?.fallbackVoices.orEmpty())
         }.filterNotNull()
             .filter {
                 it.enabled && it.available && !it.excluded &&
@@ -47,7 +51,7 @@ object SpeechVoiceRouter {
         }
         return SpeechVoiceOutcome(
             plannedVoice = planned,
-            effectiveVoice = runtimeDefault(defaultRoute),
+            effectiveVoice = runtimeDefault(defaultRoute, emptyCue = cue == null),
             status = if (planned == null) {
                 // 本来就没指定音色，用引擎默认声正是预期结果，不算差异
                 SpeechVoiceStatus.Applied
@@ -61,8 +65,12 @@ object SpeechVoiceRouter {
     }
 
     /** 运行时兜底音色：不落库，只在这一句用一次。speakerId 为空表示"引擎自己的默认声"。 */
-    private fun runtimeDefault(route: SpeechEngineRoute) = ReadAloudVoice(
-        id = "runtime-default:${route.engineType}:${route.engineId}:${route.speakerId}",
+    private fun runtimeDefault(route: SpeechEngineRoute, emptyCue: Boolean) = ReadAloudVoice(
+        id = if (emptyCue && route.engineType == ReadAloudVoice.ENGINE_HTTP) {
+            "runtime-http:${route.engineId}"
+        } else {
+            "runtime-default:${route.engineType}:${route.engineId}:${route.speakerId}"
+        },
         engineType = route.engineType,
         engineId = route.engineId,
         speakerId = route.speakerId,

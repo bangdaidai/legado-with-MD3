@@ -12,5 +12,6 @@ data class HomeRecentBookRow(
     val chapterIndex: Int?,
     // 阅读记录表中的封面URL（不在书架时的回退封面）
     val recordCoverUrl: String?,
+    val isPrivate: Boolean,
 )
 

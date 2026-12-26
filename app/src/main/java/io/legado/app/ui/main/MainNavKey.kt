@@ -1,6 +1,7 @@
 package io.legado.app.ui.main
 
 import androidx.navigation3.runtime.NavKey
+import io.legado.app.domain.model.RecoveryTarget
 import io.legado.app.ui.book.read.ReadAloudSubPage
 import io.legado.app.ui.login.SourceLoginType
 import io.legado.app.ui.replace.ReplaceEditRoute
@@ -51,6 +52,8 @@ data class MainRouteCache(val groupId: Long) : MainRoute
 @Serializable
 data class MainRouteReadBook(
     val bookUrl: String? = null,
+    val recoveredChapter: RecoveryTarget? = null,
+    val recoveredDigest: String? = null,
     val readAloud: Boolean = false,
     val inBookshelf: Boolean = true,
     val chapterChanged: Boolean = false,

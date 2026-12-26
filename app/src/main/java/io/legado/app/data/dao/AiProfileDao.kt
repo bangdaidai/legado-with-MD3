@@ -68,6 +68,17 @@ interface AiProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPresets(presets: List<AiTaskPreset>)
 
+    @Transaction
+    suspend fun upsertPresetKeepingPrompt(preset: AiTaskPreset) {
+        val existing = getPreset(preset.id)
+        insertPreset(
+            preset.copy(
+                promptTemplate = existing?.promptTemplate ?: preset.promptTemplate,
+                createdAt = existing?.createdAt ?: preset.createdAt
+            )
+        )
+    }
+
     @Update(onConflict = OnConflictStrategy.REPLACE)
     suspend fun updateProvider(provider: AiProviderProfile)
 

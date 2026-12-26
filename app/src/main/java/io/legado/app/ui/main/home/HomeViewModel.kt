@@ -1,38 +1,44 @@
 package io.legado.app.ui.main.home
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.legado.app.R
 import io.legado.app.constant.EventBus
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.model.BackupRestoreStage
 import io.legado.app.domain.model.HomeBookNewsBook
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
 import io.legado.app.domain.model.HomepageLayoutMode
 import io.legado.app.domain.model.WebDavBackup
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.HomeDashboardUseCase
 import io.legado.app.domain.usecase.WebDavBackupUseCase
+import io.legado.app.help.classifyWebDavFailure
+import io.legado.app.help.messageRes
 import io.legado.app.utils.eventBus.FlowEventBus
-import io.legado.app.utils.isContentScheme
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 
 class HomeViewModel(
     private val homeDashboardUseCase: HomeDashboardUseCase,
@@ -48,7 +54,8 @@ class HomeViewModel(
     private val _effects = MutableSharedFlow<HomeEffect>(extraBufferCapacity = 16)
     val effects = _effects.asSharedFlow()
     private var backupRefreshJob: Job? = null
-    private val backupActionMutex = Mutex()
+    @Volatile
+    private var backupRefreshToken: Long = 0L
 
     private val bookNewsData = homeDashboardUseCase.observeBookNews()
         .map<List<HomeBookNewsBook>, HomeBookNewsData> { HomeBookNewsData(loaded = true, books = it) }
@@ -69,28 +76,44 @@ class HomeViewModel(
         _backupState,
         _activeDialog,
         _activeSheet,
-    ) { dashboardData, backup, dialog, sheet ->
+        homeDashboardUseCase.observeHeaderStyle(),
+    ) { dashboardData, backup, dialog, sheet, headerStyle ->
         val (dashboard, selectedSourceUrl, visibleSections, layoutMode, bookNews) = dashboardData
+        val recentBooks = dashboard.recentBooks.take(7)
         HomeUiState(
             totalReadBooks = dashboard.totalReadBooks,
             totalReadTimeMillis = dashboard.totalReadTimeMillis,
             todayReadTimeMillis = dashboard.todayReadTimeMillis,
             dailyGoalMinutes = dashboard.dailyGoalMinutes,
-            recentBook = dashboard.recentBooks.firstOrNull()?.toUi(),
-            recentBooks = dashboard.recentBooks
+            recentBook = recentBooks.firstOrNull()?.toUi(),
+            recentBooks = recentBooks
                 .drop(1)
-                .take(6)
                 .map { it.toUi() }
                 .toImmutableList(),
             bookNews = bookNews.books.map { it.toUi() }.toImmutableList(),
             isBookNewsLoaded = bookNews.loaded,
+            headerStyle = headerStyle,
+            headerBooks = if (headerStyle != BookshelfHeaderStyle.Hidden) {
+                val headerCandidates = if (headerStyle == BookshelfHeaderStyle.Diagonal) {
+                    dashboard.recentBooks
+                } else {
+                    recentBooks
+                }
+                headerCandidates
+                    .filter { !it.isPrivate && !it.bookUrl.isNullOrBlank() }
+                    .distinctBy { it.bookUrl }
+                    .map { it.toUi() }
+                    .toImmutableList()
+            } else {
+                persistentListOf()
+            },
             selectedSourceSetUrl = selectedSourceUrl,
             layoutMode = layoutMode,
             visibleSections = visibleSections.toImmutableSet(),
             latestBackup = backup.latest?.toUi(),
             isBackupLoading = backup.isLoading,
             isBackupLoadError = backup.isLoadError,
-            isBackupActionRunning = backup.isActionRunning,
+            backupLoadErrorRes = backup.loadErrorRes,
             activeDialog = dialog,
             activeSheet = sheet,
         )
@@ -101,10 +124,22 @@ class HomeViewModel(
     )
 
     init {
+        val backupSectionVisible = homeDashboardUseCase.observeVisibleSections()
+            .map { HomeDashboardSection.WebDavBackup in it }
+            .distinctUntilChanged()
+        val webDavConfigSignature = backupSettingsGateway.settings
+            .map { listOf(it.webDavUrl, it.webDavDir, it.webDavAccount, it.webDavPassword) }
+            .distinctUntilChanged()
+        val backupCompletedTicks = backupRestoreUseCase.progressEvents
+            .filter { it.stage == BackupRestoreStage.COMPLETE }
+            .map { it.operationId }
+            .onStart { emit("") }
         viewModelScope.launch {
-            homeDashboardUseCase.observeVisibleSections()
-                .map { HomeDashboardSection.WebDavBackup in it }
-                .distinctUntilChanged()
+            combine(
+                backupSectionVisible,
+                webDavConfigSignature,
+                backupCompletedTicks,
+            ) { visible, _, _ -> visible }
                 .collect { visible ->
                     if (visible) {
                         refreshLatestBackup()
@@ -118,7 +153,6 @@ class HomeViewModel(
 
     fun onIntent(intent: HomeIntent) {
         when (intent) {
-            HomeIntent.RecentBookClick -> openRecentBook()
             is HomeIntent.RecentHistoryBookClick -> openBook(intent.bookUrl)
             is HomeIntent.BookNewsBookClick -> openBook(intent.bookUrl)
             HomeIntent.BookNewsRefreshClick -> refreshBookNews()
@@ -126,6 +160,9 @@ class HomeViewModel(
             is HomeIntent.SetLayoutMode -> setLayoutMode(intent.mode)
             HomeIntent.DashboardSettingsClick -> {
                 _activeSheet.value = HomeSheet.DashboardSettings
+            }
+            is HomeIntent.SetHeaderStyle -> viewModelScope.launch {
+                homeDashboardUseCase.updateHeaderStyle(intent.style)
             }
 
             is HomeIntent.SetSectionVisible -> {
@@ -138,32 +175,9 @@ class HomeViewModel(
             }
 
             is HomeIntent.UpdateReadingGoal -> updateReadingGoal(intent.minutes)
-            HomeIntent.BackupClick -> _activeSheet.value = HomeSheet.BackupOptions
-            is HomeIntent.BackupDestinationSelected -> {
-                requestBackup(intent.destination)
-            }
+            HomeIntent.BackupClick,
+            HomeIntent.RestoreClick -> Unit
 
-            is HomeIntent.BackupDirectorySelected -> {
-                backup(
-                    destination = intent.destination,
-                    path = intent.path,
-                    savePath = true,
-                )
-            }
-
-            HomeIntent.RestoreClick -> _activeSheet.value = HomeSheet.RestoreOptions
-            HomeIntent.RestoreFromLocal -> {
-                _activeSheet.value = null
-                _effects.tryEmit(HomeEffect.SelectRestoreFile)
-            }
-
-            HomeIntent.RestoreFromNetwork -> {
-                _activeSheet.value = null
-                requestRestore()
-            }
-
-            is HomeIntent.RestoreLocalFileSelected -> restoreLocal(intent.uri)
-            HomeIntent.ConfirmRestore -> restore()
             HomeIntent.BackupSettingsClick -> {
                 _effects.tryEmit(HomeEffect.OpenBackupSettings)
             }
@@ -172,11 +186,6 @@ class HomeViewModel(
             HomeIntent.DismissDialog -> _activeDialog.value = null
             HomeIntent.DismissSheet -> _activeSheet.value = null
         }
-    }
-
-    private fun openRecentBook() {
-        val bookUrl = uiState.value.recentBook?.bookUrl ?: return
-        openBook(bookUrl)
     }
 
     private fun openBook(bookUrl: String) {
@@ -223,162 +232,43 @@ class HomeViewModel(
         }
     }
 
-    private fun requestRestore() {
-        val backup = _backupState.value.latest
-        if (backup == null) {
-            _effects.tryEmit(
-                HomeEffect.ShowMessage(
-                    if (_backupState.value.isLoadError) {
-                        R.string.home_webdav_backup_load_error
-                    } else {
-                        R.string.home_no_webdav_backup
-                    }
-                )
-            )
-            return
-        }
-        _activeDialog.value = HomeDialog.ConfirmRestore(backup.name)
-    }
-
-    private fun requestBackup(destination: HomeBackupDestination) {
-        _activeSheet.value = null
-        if (destination == HomeBackupDestination.WebDav) {
-            backup(destination = destination, path = null)
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val path = backupSettingsGateway.currentSettings.backupPath
-            if (path.isNullOrBlank()) {
-                _effects.emit(HomeEffect.SelectBackupDirectory(destination))
-            } else if (!path.isContentScheme()) {
-                _effects.emit(
-                    HomeEffect.RequestBackupStoragePermission(
-                        destination = destination,
-                        path = path,
-                    )
-                )
-            } else {
-                backup(destination = destination, path = path)
-            }
-        }
-    }
-
-    private fun backup(
-        destination: HomeBackupDestination,
-        path: String?,
-        savePath: Boolean = false,
-    ) {
-        if (!backupActionMutex.tryLock()) return
-        _backupState.update { it.copy(isActionRunning = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                runCatching {
-                    if (savePath) {
-                        backupSettingsGateway.update { it.copy(backupPath = path) }
-                    }
-                    if (destination != HomeBackupDestination.Local) {
-                        webDavBackupUseCase.refreshConfig()
-                    }
-                    backupRestoreUseCase.backup(path, destination.mode)
-                }.onSuccess {
-                    _effects.emit(HomeEffect.ShowMessage(R.string.backup_success))
-                    if (destination != HomeBackupDestination.Local) {
-                        refreshLatestBackup()
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    _effects.emit(
-                        HomeEffect.ShowMessage(
-                            messageRes = R.string.backup_error,
-                            detail = error.localizedMessage,
-                        )
-                    )
-                }
-            } finally {
-                _backupState.update { it.copy(isActionRunning = false) }
-                backupActionMutex.unlock()
-            }
-        }
-    }
-
-    private fun restoreLocal(uri: String) {
-        if (!backupActionMutex.tryLock()) return
-        _backupState.update { it.copy(isActionRunning = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                runCatching {
-                    backupRestoreUseCase.restoreLocal(uri)
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    _effects.emit(
-                        HomeEffect.ShowMessage(
-                            messageRes = R.string.restore_error,
-                            detail = error.localizedMessage,
-                        )
-                    )
-                }
-            } finally {
-                _backupState.update { it.copy(isActionRunning = false) }
-                backupActionMutex.unlock()
-            }
-        }
-    }
-
-    private fun restore() {
-        val backup = _backupState.value.latest ?: return
-        _activeDialog.value = null
-        if (!backupActionMutex.tryLock()) return
-        _backupState.update { it.copy(isActionRunning = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                runCatching {
-                    webDavBackupUseCase.restore(backup.name)
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    _effects.emit(
-                        HomeEffect.ShowMessage(
-                            messageRes = R.string.restore_error,
-                            detail = error.localizedMessage,
-                        )
-                    )
-                }
-            } finally {
-                _backupState.update { it.copy(isActionRunning = false) }
-                backupActionMutex.unlock()
-            }
-        }
-    }
-
     private fun refreshLatestBackup() {
+        val token = ++backupRefreshToken
         backupRefreshJob?.cancel()
         backupRefreshJob = viewModelScope.launch(Dispatchers.IO) {
-            loadLatestBackup()
+            loadLatestBackup(token)
         }
     }
 
-    private suspend fun loadLatestBackup() {
+    private suspend fun loadLatestBackup(token: Long) {
         _backupState.update {
             it.copy(
                 isLoading = true,
                 isLoadError = false,
+                loadErrorRes = null,
             )
         }
         try {
             val latest = webDavBackupUseCase.getLatestBackup()
+            if (token != backupRefreshToken || !currentCoroutineContext().isActive) return
             _backupState.update {
                 it.copy(
                     latest = latest,
                     isLoading = false,
                     isLoadError = false,
+                    loadErrorRes = null,
                 )
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (token != backupRefreshToken || !currentCoroutineContext().isActive) return
             _backupState.update {
                 it.copy(
+                    latest = null,
                     isLoading = false,
                     isLoadError = true,
+                    loadErrorRes = classifyWebDavFailure(error).kind.messageRes(),
                 )
             }
         }
@@ -388,7 +278,7 @@ class HomeViewModel(
         val latest: WebDavBackup? = null,
         val isLoading: Boolean = true,
         val isLoadError: Boolean = false,
-        val isActionRunning: Boolean = false,
+        @StringRes val loadErrorRes: Int? = null,
     )
 
     private fun WebDavBackup.toUi() = HomeBackupUi(
