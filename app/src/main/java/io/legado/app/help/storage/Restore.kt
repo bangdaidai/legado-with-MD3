@@ -1494,6 +1494,22 @@ object Restore : KoinComponent {
                 markCategoryProcessed(category, BackupRestoreStage.RESTORE_DATABASE)
             }
         }
+        // 恢复体量太大，单个方法会超过 JVM 64KB 的字节码上限（Method too large），
+        // 按载荷性质拆成数据类别 / 配置文件 / 配置键三段本地函数，语义与顺序不变。
+        val configCategoryIds = BackupConfig.configCategoryIds + setOf(
+            "directLinkUploadRule",
+            "readSettings",
+        )
+        val configSelected = selectedCategories.isEmpty() ||
+            selectedCategories.any { it in configCategoryIds }
+        var resourcesStageEmitted = false
+        fun emitResourcesStage() {
+            if (!resourcesStageEmitted) {
+                emitRestoreProgress(BackupRestoreStage.RESTORE_RESOURCES)
+                resourcesStageEmitted = true
+            }
+        }
+        suspend fun restoreDataCategories() {
         if ("bookshelf" in selectedCategories) {
             restoreCategory("bookshelf") {
                 readJsonListOrNull<Book>(rootPath, "bookshelf.json")?.let {
@@ -1801,19 +1817,10 @@ object Restore : KoinComponent {
                 }
             }
         }
-        val configCategoryIds = BackupConfig.configCategoryIds + setOf(
-            "directLinkUploadRule",
-            "readSettings",
-        )
-        val configSelected = selectedCategories.isEmpty() ||
-            selectedCategories.any { it in configCategoryIds }
-        var resourcesStageEmitted = false
-        fun emitResourcesStage() {
-            if (!resourcesStageEmitted) {
-                emitRestoreProgress(BackupRestoreStage.RESTORE_RESOURCES)
-                resourcesStageEmitted = true
-            }
         }
+        restoreDataCategories()
+
+        suspend fun restoreConfigFiles() {
         // 配置资源需先于高亮规则与阅读设置落地，确保 resolveMarkers 能找到已复制的字体和图标文件。
         if (shouldRestoreConfigResources) {
             emitResourcesStage()
@@ -1968,6 +1975,10 @@ object Restore : KoinComponent {
                 }
             }
         }
+        }
+        restoreConfigFiles()
+
+        suspend fun restoreConfigEntries(): RestoreOperationResult {
         // 配置载荷从这里开始处理，过程弹窗不再一直停留在数据库阶段。
         if (configSelected) {
             emitRestoreProgress(BackupRestoreStage.RESTORE_CONFIG)
@@ -2435,6 +2446,8 @@ object Restore : KoinComponent {
         }
         emitRestoreProgress(BackupRestoreStage.COMPLETE)
         return result
+        }
+        return restoreConfigEntries()
         } finally {
             // 若 KEEP_APPLICATION 在写回本地快照前被取消或异常中断，必须在 finally 内兜底恢复本机表，避免被备份覆盖。
             if (savedKeepSnapshotKeys.isNotEmpty() && !keepSnapshotRestored) {
