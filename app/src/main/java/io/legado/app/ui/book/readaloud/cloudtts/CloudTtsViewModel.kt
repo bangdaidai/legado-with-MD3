@@ -48,6 +48,7 @@ import io.legado.app.help.readaloud.cast.VoicePoolStore
 import io.legado.app.help.readaloud.playback.BreezeCloudTtsOptions
 import io.legado.app.help.readaloud.playback.BreezeCustomVoiceEntry
 import io.legado.app.help.readaloud.playback.CloudTtsAudioSynthesizer
+import io.legado.app.help.readaloud.playback.FishAudioModelCatalog
 import io.legado.app.help.readaloud.script.TtsScriptMetadata
 import io.legado.app.help.readaloud.playback.HttpTtsAudioSynthesizer
 import io.legado.app.help.readaloud.playback.HttpTtsFileSynthesizer
@@ -375,6 +376,7 @@ class CloudTtsViewModel(
             CloudTtsIntent.DismissVoiceEnginePicker -> _uiState.update { it.copy(showVoiceEnginePicker = false) }
             is CloudTtsIntent.SelectEngine -> selectEngine(intent.engineType, intent.engineId)
             CloudTtsIntent.DiscoverVoices -> discoverVoices()
+            CloudTtsIntent.RefreshFishAudioModels -> refreshFishAudioModels()
             is CloudTtsIntent.SearchVoices -> searchVoices(intent.query)
             is CloudTtsIntent.SelectVoice -> selectVoice(intent.id)
             is CloudTtsIntent.ToggleDiscoveredVoiceSelection -> toggleDiscoveredVoiceSelection(intent.id)
@@ -598,6 +600,12 @@ class CloudTtsViewModel(
     ): Boolean = catalogGeneration == generation && _uiState.value.voiceEditor?.let {
         it.engineType == editor.engineType && it.engineId == editor.engineId
     } == true
+
+    private fun refreshFishAudioModels() = viewModelScope.launch(Dispatchers.IO) {
+        val models = runCatching(FishAudioModelCatalog::fetch)
+            .getOrDefault(FishAudioModelCatalog.fallbackModels)
+        _uiState.update { it.copy(fishAudioModels = models.toImmutableList()) }
+    }
 
     private fun discoverVoices() {
         val editor = _uiState.value.voiceEditor ?: return

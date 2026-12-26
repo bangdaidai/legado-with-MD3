@@ -5,11 +5,14 @@ import androidx.compose.runtime.Stable
 import io.legado.app.data.entities.HttpTTS
 import io.legado.app.domain.model.readaloud.ReadAloudVoice
 import io.legado.app.help.readaloud.ReadAloudVoiceTraits
+import io.legado.app.help.readaloud.playback.FishAudioModelCatalog
+import io.legado.app.help.readaloud.playback.FishAudioModelOption
 import io.legado.app.ui.widget.components.importComponents.BaseImportUiState
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 
 @Stable
 data class CloudTtsUiState(
@@ -20,6 +23,9 @@ data class CloudTtsUiState(
     val voices: ImmutableList<CloudTtsVoiceItemUi> = persistentListOf(),
     val discoveredVoices: ImmutableList<CloudTtsDiscoveredVoiceUi> = persistentListOf(),
     val availableEngines: ImmutableList<TtsEngineOptionUi> = persistentListOf(),
+    /** Fish Audio 官方定价文档里的全部 TTS 模型档位，进入引擎编辑器时刷新。 */
+    val fishAudioModels: ImmutableList<FishAudioModelOption> =
+        FishAudioModelCatalog.fallbackModels.toImmutableList(),
     val engineEditor: CloudTtsEngineEditorUi? = null,
     val voiceEditor: TtsVoicePresetEditorUi? = null,
     val httpTtsEditor: HttpTTS? = null,
@@ -275,6 +281,7 @@ sealed interface CloudTtsIntent {
     data object DismissVoiceEnginePicker : CloudTtsIntent
     data class SelectEngine(val engineType: String, val engineId: String) : CloudTtsIntent
     data object DiscoverVoices : CloudTtsIntent
+    data object RefreshFishAudioModels : CloudTtsIntent
     data class SearchVoices(val query: String) : CloudTtsIntent
     data class SelectVoice(val id: String) : CloudTtsIntent
     data class ToggleDiscoveredVoiceSelection(val id: String) : CloudTtsIntent

@@ -3455,8 +3455,9 @@
     <string name="theme_app_background_summary">日間和夜間背景圖片及背景模糊</string>
     <string name="eink_global_mode_title">電紙書模式</string>
     <string name="eink_global_mode_summary">套用電紙書主題並關閉全域動畫</string>
+    <string name="cloud_tts_fish_free_model">%1$s（免費）</string>
     <string name="cloud_tts_fish_paid_model">%1$s（付費）</string>
-    <string name="cloud_tts_fish_retired_model_warning">已儲存的模型已停用。使用 Fish Audio 前請選擇並儲存 s2.1-pro；不會自動切換至付費模型。</string>
+    <string name="cloud_tts_fish_retired_model_warning">已儲存的模型不在 Fish Audio 官方清單中。使用前請選擇並儲存官方清單中的模型；不會自動切換模型。</string>
     <string name="cloud_tts_breeze_custom_voices">預設 voc 音色清單（可選，每行一個）</string>
     <string name="cloud_tts_breeze_custom_voices_hint">支援 voc_xxx 或 名稱=voc_xxx（換行或逗號分隔），儲存引擎後自動同步至「音色」清單。</string>
     <string name="cloud_tts_breeze_options_json">擴充參數 JSON（guidance_scale、use_speaker_boost、language_code）</string>

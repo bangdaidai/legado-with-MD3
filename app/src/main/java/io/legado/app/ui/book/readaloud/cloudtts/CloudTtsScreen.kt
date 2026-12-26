@@ -1416,6 +1416,11 @@ private fun CloudTtsEngineEditorContent(
     val provider = CloudTtsProviderType.entries.firstOrNull { it.storageValue == editor.provider }
         ?: CloudTtsProviderType.Mimo
     val profile = provider.profile
+    LaunchedEffect(editor.provider) {
+        if (provider == CloudTtsProviderType.FishAudio) {
+            onIntent(CloudTtsIntent.RefreshFishAudioModels)
+        }
+    }
     LazyColumn {
         item {
             Column(
@@ -1551,13 +1556,27 @@ private fun CloudTtsEngineEditorContent(
                     val modelTitle = stringResource(
                         R.string.cloud_tts_model_value,
                         editor.model.ifBlank { profile.defaultModel.ifBlank { "neural" } })
-                    val modelChoices = profile.modelOptions
+                    val fishModels = state.fishAudioModels
+                    val modelIds = if (provider == CloudTtsProviderType.FishAudio && fishModels.isNotEmpty()) {
+                        fishModels.map { it.id }
+                    } else {
+                        profile.modelOptions
+                    }
+                    val modelChoices = modelIds
                         .map { model ->
                             AppChoiceOption(
                                 model,
-                                if (provider == CloudTtsProviderType.FishAudio && model == "s2.1-pro") {
-                                    stringResource(R.string.cloud_tts_fish_paid_model, model)
-                                } else model,
+                                when (provider) {
+                                    CloudTtsProviderType.FishAudio -> stringResource(
+                                        if (fishModels.firstOrNull { it.id == model }?.free == true) {
+                                            R.string.cloud_tts_fish_free_model
+                                        } else {
+                                            R.string.cloud_tts_fish_paid_model
+                                        },
+                                        model,
+                                    )
+                                    else -> model
+                                },
                             )
                         }
                         .toImmutableList()
@@ -1576,7 +1595,9 @@ private fun CloudTtsEngineEditorContent(
                             modifier = this.modifier.fillMaxWidth(),
                         )
                     }
-                    if (provider == CloudTtsProviderType.FishAudio && editor.model == "s2.1-pro-free") {
+                    if (provider == CloudTtsProviderType.FishAudio &&
+                        editor.model.isNotBlank() && editor.model !in modelIds
+                    ) {
                         AppText(
                             text = stringResource(R.string.cloud_tts_fish_retired_model_warning),
                             modifier = Modifier.padding(horizontal = 12.dp),

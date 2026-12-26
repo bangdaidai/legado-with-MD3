@@ -51,7 +51,10 @@ fun WorkBuddyRouteScreen(
         viewModel.effects.collectLatest { effect ->
             when (effect) {
                 is WorkBuddyEffect.OpenBrowser -> runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, effect.url.toUri())
+                            .addCategory(Intent.CATEGORY_BROWSABLE)
+                    )
                 }.onFailure {
                     snackbarHostState.showSnackbar(context.getString(R.string.workbuddy_browser_open_failed))
                 }
@@ -102,7 +105,9 @@ fun WorkBuddyScreen(
                     if (state.accounts.isEmpty()) {
                         ClickableSettingItem(
                             title = stringResource(R.string.workbuddy_no_account),
-                            onClick = { onIntent(WorkBuddyIntent.SignIn) },
+                            onClick = {
+                                if (!state.signingIn && !state.busy) onIntent(WorkBuddyIntent.SignIn)
+                            },
                         )
                     } else {
                         state.accounts.forEach { account ->

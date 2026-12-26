@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.model.AiProtocol
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
@@ -112,14 +113,16 @@ fun AiConfigScreen(
         ) {
             item {
                 SplicedColumnGroup(title = stringResource(R.string.ai_provider_database)) {
-                    state.providers.forEach { provider ->
-                        ClickableSettingItem(
-                            title = provider.providerName,
-                            description = provider.baseUrl,
-                            option = "${provider.protocol} / ${provider.modelCount}",
-                            onClick = { onNavigateToProviderEdit(provider.providerId) }
-                        )
-                    }
+                    // WorkBuddy 由账号页管理登录与授权，不走通用服务商编辑页
+                    state.providers.filterNot { it.protocol == AiProtocol.WORKBUDDY_CHAT }
+                        .forEach { provider ->
+                            ClickableSettingItem(
+                                title = provider.providerName,
+                                description = provider.baseUrl,
+                                option = "${provider.protocol} / ${provider.modelCount}",
+                                onClick = { onNavigateToProviderEdit(provider.providerId) }
+                            )
+                        }
                     ClickableSettingItem(
                         title = stringResource(R.string.ai_new_provider),
                         onClick = { onNavigateToProviderEdit(null) }

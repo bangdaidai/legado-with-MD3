@@ -90,8 +90,9 @@ val CloudTtsProviderType.profile: CloudTtsProviderProfile
         )
         CloudTtsProviderType.FishAudio -> CloudTtsProviderProfile(
             displayName = "Fish Audio",
-            defaultModel = "s2.1-pro",
+            defaultModel = "s3-pro-free",
             modelOptions = listOf(
+                "s3-pro-free",
                 "s2.1-pro",
                 "s2-pro",
                 "drama-3",

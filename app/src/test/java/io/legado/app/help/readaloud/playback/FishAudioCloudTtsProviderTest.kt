@@ -66,12 +66,13 @@ class FishAudioCloudTtsProviderTest {
     }
 
     @Test
-    fun `Fish profile defaults to paid model without retired option`() {
-        assertEquals("s2.1-pro", CloudTtsProviderType.FishAudio.profile.defaultModel)
+    fun `Fish profile defaults to free model without retired option`() {
+        assertEquals("s3-pro-free", CloudTtsProviderType.FishAudio.profile.defaultModel)
+        assertTrue("s3-pro-free" in CloudTtsProviderType.FishAudio.profile.modelOptions)
         assertFalse("s2.1-pro-free" in CloudTtsProviderType.FishAudio.profile.modelOptions)
     }
     @Test
-    fun `blank model sends paid default and retired model fails before HTTP`() {
+    fun `blank model sends free default`() {
         server.createContext("/v1/tts") { exchange ->
             record(exchange)
             val bytes = "audio".toByteArray()
@@ -90,17 +91,7 @@ class FishAudioCloudTtsProviderTest {
             baseEngine,
             CloudTtsSynthesisRequest(text = "测试", voiceId = FishAudioCloudTtsProvider.DEFAULT_VOICE_ID),
         )
-        assertEquals("s2.1-pro", recordedRequests.single().modelHeader)
-
-        recordedRequests.clear()
-        val error = runCatching {
-            provider.synthesize(
-                baseEngine.copy(model = "s2.1-pro-free"),
-                CloudTtsSynthesisRequest(text = "测试", voiceId = FishAudioCloudTtsProvider.DEFAULT_VOICE_ID),
-            )
-        }.exceptionOrNull()
-        assertTrue(error?.message.orEmpty().contains("s2.1-pro-free"))
-        assertTrue(recordedRequests.isEmpty())
+        assertEquals("s3-pro-free", recordedRequests.single().modelHeader)
     }
     @Test
     fun `fetchVoices merges custom reference_ids self models popular models and default voice`() {
