@@ -27,6 +27,12 @@ interface BookKnowledgeGateway {
         idOrName: String,
     ): BookCharacterProfile?
 
+    /** 本书已标记的主角档案，供「跟随主角高亮」展开正则。 */
+    suspend fun getProtagonists(bookUrl: String): List<BookCharacterProfile>
+
+    /** 按角色分类取人物，不要求是主角；高亮规则指定角色筛选时用。 */
+    suspend fun getCharactersByRole(bookUrl: String, role: String): List<BookCharacterProfile>
+
     suspend fun getCharacterEvents(
         bookUrl: String,
         characterId: String?,

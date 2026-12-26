@@ -404,6 +404,14 @@ private class FakeBookKnowledgeGateway(
         idOrName: String,
     ): BookCharacterProfile? = null
 
+    override suspend fun getProtagonists(bookUrl: String): List<BookCharacterProfile> =
+        emptyList()
+
+    override suspend fun getCharactersByRole(
+        bookUrl: String,
+        role: String,
+    ): List<BookCharacterProfile> = emptyList()
+
     override suspend fun getCharacterEvents(
         bookUrl: String,
         characterId: String?,

@@ -1,6 +1,6 @@
 package io.legado.app.feature.reader.legacy
 
-import io.legado.app.data.dao.BookKnowledgeDao
+import io.legado.app.domain.gateway.BookKnowledgeGateway
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
 import kotlinx.coroutines.runBlocking
@@ -19,7 +19,7 @@ import java.util.regex.Pattern
  */
 object HighlightProtagonistPatterns : KoinComponent {
 
-    private val bookKnowledgeDao: BookKnowledgeDao by inject()
+    private val bookKnowledgeGateway: BookKnowledgeGateway by inject()
 
     private val cache = ConcurrentHashMap<String, String?>()
 
@@ -45,10 +45,10 @@ object HighlightProtagonistPatterns : KoinComponent {
     private fun build(bookUrl: String, role: String?): String? = runBlocking {
         val profiles = if (role.isNullOrBlank()) {
             // 未筛选：跟随主角标记
-            bookKnowledgeDao.getProtagonists(bookUrl)
+            bookKnowledgeGateway.getProtagonists(bookUrl)
         } else {
             // 指定了角色分类：按 role 取人，配角也算
-            bookKnowledgeDao.getCharactersByRole(bookUrl, role)
+            bookKnowledgeGateway.getCharactersByRole(bookUrl, role)
         }
         val names = profiles.flatMap { profile ->
             // 主名和详情页配置的别名一起参与高亮；别名解析失败时只保留主名

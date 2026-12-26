@@ -45,6 +45,18 @@ class BookKnowledgeRepository(
         dao.getCharacterProfile(bookUrl, idOrName.trim())
     }
 
+    override suspend fun getProtagonists(bookUrl: String): List<BookCharacterProfile> =
+        withContext(Dispatchers.IO) {
+            dao.getProtagonists(bookUrl)
+        }
+
+    override suspend fun getCharactersByRole(
+        bookUrl: String,
+        role: String,
+    ): List<BookCharacterProfile> = withContext(Dispatchers.IO) {
+        dao.getCharactersByRole(bookUrl, role)
+    }
+
     override suspend fun getCharacterEvents(
         bookUrl: String,
         characterId: String?,
