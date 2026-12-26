@@ -617,6 +617,8 @@ private fun CouiChoice(
                     else onSelect(item.value)
                 }
             },
+            // 上游把 onDismissFinished 挪进了要求显式指定勾选样式的重载；这里沿用无勾选样式。
+            showSelectionCheckmark = false,
             // 受控模式没有触点锚点；传 anchor 只会得到 null 坐标，见上面对容器修饰符的说明。
             anchor = if (embeddedExpanded == null) couiAnchor else null,
             onDismissFinished = selectionCommit::onDismissed,

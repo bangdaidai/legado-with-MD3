@@ -1369,7 +1369,7 @@ onNavigateToAuthorManagement = {
     }
 
     entry<MainRouteSearchContent>(
-        metadata = modalOverlayEntryMetadata()
+        metadata = modalOverlayEntryMetadata() + ModalOverlaySceneStrategy.searchSlide()
     ) { route ->
         val viewModel = koinViewModel<SearchContentViewModel>(
             key = "SearchContent:${route.bookUrl}",
@@ -1378,6 +1378,7 @@ onNavigateToAuthorManagement = {
         SearchContentRouteScreen(
             viewModel = viewModel,
             isTopRoute = backStack.lastOrNull() == route,
+            predictiveBackEnabled = configuration.appShell.predictiveBackEnabled,
             autoFocus = route.autoFocus,
             onBack = { if (backStack.lastOrNull() == route) onNavigateBack() },
         )
