@@ -37,12 +37,14 @@ internal class FishAudioCloudTtsProvider(
 
         val baseUrl = endpoint(engine)
         val customEntries = BreezeCloudTtsOptions.parseCustomVoices(engine.optionsJson)
-        val selfVoices = fetchModelPages(
-            baseUrl = baseUrl,
-            apiKey = engine.apiKey,
-            filterQuery = "self=true",
-            maxPages = MAX_SELF_PAGES,
-        )
+        val selfVoices = runCatching {
+            fetchModelPages(
+                baseUrl = baseUrl,
+                apiKey = engine.apiKey,
+                filterQuery = "self=true",
+                maxPages = MAX_SELF_PAGES,
+            )
+        }.getOrDefault(emptyList())
         val popularVoices = runCatching {
             fetchModelPages(
                 baseUrl = baseUrl,

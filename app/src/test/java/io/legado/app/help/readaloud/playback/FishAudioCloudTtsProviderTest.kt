@@ -312,6 +312,27 @@ class FishAudioCloudTtsProviderTest {
         assertEquals("(whispering) S1 白名单测试。", thirdJson.get("text").asString)
     }
 
+    @Test
+    fun `fetchVoices falls back to offline catalog when model list fails`() {
+        server.createContext("/model") { exchange ->
+            record(exchange)
+            exchange.sendResponseHeaders(500, -1)
+            exchange.close()
+        }
+        server.start()
+        val voices = provider.fetchVoices(
+            CloudTtsEngine(
+                id = "fish-1",
+                name = "Fish Audio",
+                provider = CloudTtsProviderType.FishAudio,
+                baseUrl = baseUrl,
+                apiKey = "fish_secret",
+            ),
+        )
+        assertTrue(voices.isNotEmpty())
+        assertTrue(recordedRequests.isNotEmpty())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `rejects invalid speed`() {
         provider.synthesize(
