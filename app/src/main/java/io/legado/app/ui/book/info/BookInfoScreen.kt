@@ -584,30 +584,27 @@ private fun BookInfoScreenContent(
                                     onSourceClick = { onIntent(BookInfoIntent.ChangeSourceClick) },
                                     onReadRecordClick = { onIntent(BookInfoIntent.ReadRecordClick) },
                                 )
-                                if (
-                                    state.characters.isNotEmpty() ||
-                                    state.knowledgeEntries.isNotEmpty() ||
-                                    state.recentEvents.isNotEmpty()
-                                ) {
-                                    BookInfoCharacters(
-                                        characters = state.characters,
-                                        onCharacterClick = {
-                                            onIntent(BookInfoIntent.CharacterClick(it))
-                                        },
-                                        onNetworkClick = {
-                                            onIntent(BookInfoIntent.CharacterNetworkClick)
-                                        },
-                                        onViewAllClick = {
-                                            onIntent(BookInfoIntent.CharacterListClick)
-                                        },
-                                        onKnowledgeClick = {
-                                            onIntent(BookInfoIntent.KnowledgeListClick)
-                                        },
-                                        onEventsClick = {
-                                            onIntent(BookInfoIntent.EventListClick)
-                                        },
-                                    )
-                                }
+                                // 知识/人物分区常驻：它同时是「人物」「关系网」「知识」「事件」四个入口。
+                                // 以前没有角色/知识/事件就整块不渲染，导致新书永远进不了人物页，
+                                // 也就没法用页内的 AI 识别人物——入口本身不该依赖数据是否为空。
+                                BookInfoCharacters(
+                                    characters = state.characters,
+                                    onCharacterClick = {
+                                        onIntent(BookInfoIntent.CharacterClick(it))
+                                    },
+                                    onNetworkClick = {
+                                        onIntent(BookInfoIntent.CharacterNetworkClick)
+                                    },
+                                    onViewAllClick = {
+                                        onIntent(BookInfoIntent.CharacterListClick)
+                                    },
+                                    onKnowledgeClick = {
+                                        onIntent(BookInfoIntent.KnowledgeListClick)
+                                    },
+                                    onEventsClick = {
+                                        onIntent(BookInfoIntent.EventListClick)
+                                    },
+                                )
                                 BookInfoSummary(
                                     book = book,
                                     tocLoadFailed = state.tocLoadFailed,
