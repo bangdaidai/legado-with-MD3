@@ -2536,6 +2536,14 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                         PrefClickEvent.OpenDictRule -> onNavigateToRoute(MainRouteDictRule)
                         PrefClickEvent.OpenTxtTocRule -> onNavigateToRoute(MainRouteTxtTocRule())
                         PrefClickEvent.OpenAllBookmark -> onNavigateToRoute(MainRouteAllBookmark)
+                        PrefClickEvent.OpenAuthorManagement ->
+                            onNavigateToRoute(MainRouteAuthorManagement)
+                        PrefClickEvent.OpenReadingMemoryList ->
+                            onNavigateToRoute(MainRouteReadingMemory)
+                        PrefClickEvent.OpenShareCardManage ->
+                            onNavigateToRoute(MainRouteShareCardManage)
+                        PrefClickEvent.OpenTagManagement ->
+                            onNavigateToRoute(MainRouteTagManagement)
                         PrefClickEvent.OpenAbout -> onNavigateToRoute(MainRouteAbout)
                         is PrefClickEvent.OpenUrl -> context.startActivity(
                             Intent(Intent.ACTION_VIEW, event.url.toUri())

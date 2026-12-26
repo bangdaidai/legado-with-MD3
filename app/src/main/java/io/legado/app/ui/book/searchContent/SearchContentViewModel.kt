@@ -12,7 +12,9 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onCompletion
@@ -50,6 +52,18 @@ sealed interface SearchContentIntent {
     data object StopSearch : SearchContentIntent
     data object MarkAutoScrollDone : SearchContentIntent
     data class OpenResult(val result: SearchResult) : SearchContentIntent
+    data object LeaveSearch : SearchContentIntent
+}
+
+sealed interface SearchContentEffect {
+    data object NavigateBack : SearchContentEffect
+}
+
+sealed interface SearchContentState {
+    data object Loading : SearchContentState
+    data object History : SearchContentState
+    data object EmptyResult : SearchContentState
+    data class Error(val throwable: Throwable) : SearchContentState
 }
 
 class SearchContentViewModel(
@@ -80,6 +94,9 @@ class SearchContentViewModel(
         )
     )
     val uiState = _uiState.asStateFlow()
+
+    private val _effects = MutableSharedFlow<SearchContentEffect>(extraBufferCapacity = 16)
+    val effects = _effects.asSharedFlow()
 
     private var searchJob: Job? = null
     private var historyJob: Job? = null
@@ -133,6 +150,7 @@ class SearchContentViewModel(
             SearchContentIntent.MarkAutoScrollDone ->
                 _uiState.update { it.copy(shouldAutoScroll = false) }
             is SearchContentIntent.OpenResult -> openResult(intent.result)
+            SearchContentIntent.LeaveSearch -> leaveSearch()
         }
     }
 
@@ -245,6 +263,20 @@ class SearchContentViewModel(
         _uiState.update { it.copy(isSearching = false) }
     }
 
+    private fun leaveSearch() {
+        searchGeneration += 1
+        searchJob?.cancel()
+        if (!_uiState.value.resultOpened) SearchContentResult.clearResults(bookUrl)
+        _uiState.update {
+            it.copy(
+                searchQuery = "",
+                isSearching = false,
+                searchResults = persistentListOf(),
+                error = null,
+            )
+        }
+    }
+
     override fun onCleared() {
         if (!_uiState.value.resultOpened) SearchContentResult.clearResults(bookUrl)
     }
@@ -265,5 +297,6 @@ class SearchContentViewModel(
             )
         )
         _uiState.update { it.copy(resultOpened = true) }
+        _effects.tryEmit(SearchContentEffect.NavigateBack)
     }
 }

@@ -65,6 +65,7 @@ import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.addType
+import io.legado.app.help.book.isSameNameAuthor
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.formTypeMask
 import io.legado.app.help.book.isLocal

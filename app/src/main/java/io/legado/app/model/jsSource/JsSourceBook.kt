@@ -129,7 +129,7 @@ object JsSourceBook {
             throw ContentEmptyException("内容为空")
         }
         Debug.log(source.bookSourceUrl, content, state = 40)
-        if (needSave) BookHelp.saveContent(source, book, chapter, content)
+        if (needSave) BookHelp.saveContent(book, chapter, content, null)
         return content
     }
 }

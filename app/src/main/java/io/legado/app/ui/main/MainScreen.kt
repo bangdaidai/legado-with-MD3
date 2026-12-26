@@ -335,9 +335,9 @@ fun MainScreen(
     }
     val labelVisibilityMode = mainUiState.labelVisibilityMode
     val isUnlabeled = labelVisibilityMode == "unlabeled"
+    val engine = LegadoTheme.composeEngine
     // 横划顶栏只在 Oxygen 引擎下接管：它取 OxygenX 的配色、排版与收拢动画。
-    val usePagerTopBar =
-        LegadoTheme.composeEngine == ComposeEngine.Oxygen && mainUiState.usePagerTopBar
+    val usePagerTopBar = engine == ComposeEngine.Oxygen && mainUiState.usePagerTopBar
     val mainPagerTopBarHost = remember { MainPagerTopBarHost() }
     val showMainBottomNavigation = mainUiState.showBottomView && !usePagerTopBar
     val pagerTopBarTitles = destinations.map { stringResource(it.labelId) }
