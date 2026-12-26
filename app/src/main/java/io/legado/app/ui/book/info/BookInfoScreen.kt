@@ -584,27 +584,32 @@ private fun BookInfoScreenContent(
                                     onSourceClick = { onIntent(BookInfoIntent.ChangeSourceClick) },
                                     onReadRecordClick = { onIntent(BookInfoIntent.ReadRecordClick) },
                                 )
-                                // 知识/人物分区常驻：它同时是「人物」「关系网」「知识」「事件」四个入口。
-                                // 以前没有角色/知识/事件就整块不渲染，导致新书永远进不了人物页，
-                                // 也就没法用页内的 AI 识别人物——入口本身不该依赖数据是否为空。
-                                BookInfoCharacters(
-                                    characters = state.characters,
-                                    onCharacterClick = {
-                                        onIntent(BookInfoIntent.CharacterClick(it))
-                                    },
-                                    onNetworkClick = {
-                                        onIntent(BookInfoIntent.CharacterNetworkClick)
-                                    },
-                                    onViewAllClick = {
-                                        onIntent(BookInfoIntent.CharacterListClick)
-                                    },
-                                    onKnowledgeClick = {
-                                        onIntent(BookInfoIntent.KnowledgeListClick)
-                                    },
-                                    onEventsClick = {
-                                        onIntent(BookInfoIntent.EventListClick)
-                                    },
-                                )
+                                // 没有角色/知识/事件时整块分区不渲染（分区头部即四个入口）；
+                                // 这种情况由溢出菜单的「AI 识别人物」补入口，否则新书永远进不了人物页。
+                                if (
+                                    state.characters.isNotEmpty() ||
+                                    state.knowledgeEntries.isNotEmpty() ||
+                                    state.recentEvents.isNotEmpty()
+                                ) {
+                                    BookInfoCharacters(
+                                        characters = state.characters,
+                                        onCharacterClick = {
+                                            onIntent(BookInfoIntent.CharacterClick(it))
+                                        },
+                                        onNetworkClick = {
+                                            onIntent(BookInfoIntent.CharacterNetworkClick)
+                                        },
+                                        onViewAllClick = {
+                                            onIntent(BookInfoIntent.CharacterListClick)
+                                        },
+                                        onKnowledgeClick = {
+                                            onIntent(BookInfoIntent.KnowledgeListClick)
+                                        },
+                                        onEventsClick = {
+                                            onIntent(BookInfoIntent.EventListClick)
+                                        },
+                                    )
+                                }
                                 BookInfoSummary(
                                     book = book,
                                     tocLoadFailed = state.tocLoadFailed,
@@ -1050,6 +1055,20 @@ private fun BookInfoOverflowAction(
             AppActionGroup(
                 id = "book_info_menu",
                 actions = buildList {
+                    // 知识/人物分区在角色、知识、事件都为空时整块不渲染，人物页就没有了入口。
+                    // 这时补一个「AI 识别人物」直达项：点开即进入人物页并弹出识别面板。
+                    if (
+                        state.characters.isEmpty() &&
+                        state.knowledgeEntries.isEmpty() &&
+                        state.recentEvents.isEmpty()
+                    ) {
+                        add(
+                            AppAction(
+                                id = "$MENU_PREFIX${BookInfoMenuAction.AiIdentifyCharacters.name}",
+                                label = stringResource(R.string.ai_identify_characters),
+                            )
+                        )
+                    }
                     if (source?.hasCustomButton == true) {
                         add(
                             AppAction(

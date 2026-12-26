@@ -290,6 +290,8 @@ data class MainRouteBookCharacterNetwork(
 @Serializable
 data class MainRouteBookCharacterList(
     val bookUrl: String,
+    /** 从书籍信息页的「AI 识别人物」进入时，页面打开后自动弹出识别面板。 */
+    val openAiIdentify: Boolean = false,
 ) : MainRoute
 
 @Serializable

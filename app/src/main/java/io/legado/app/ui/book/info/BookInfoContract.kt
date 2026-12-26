@@ -343,6 +343,8 @@ sealed interface BookInfoEffect {
 
     data class OpenCharacterList(
         val bookUrl: String,
+        /** 由溢出菜单的「AI 识别人物」进入时，人物页打开后直接弹出识别面板。 */
+        val openAiIdentify: Boolean = false,
     ) : BookInfoEffect
 
     data class OpenKnowledgeList(
@@ -400,4 +402,6 @@ enum class BookInfoMenuAction {
     ShowLog,
     ReadingMemory,
     TogglePrivate,
+    /** 页面上没有知识/人物分区时的补入口：进入人物页并直接弹出 AI 识别面板。 */
+    AiIdentifyCharacters,
 }

@@ -1749,6 +1749,7 @@ class BookInfoViewModel(
             }
 
             BookInfoMenuAction.TogglePrivate -> toggleBookPrivate()
+            BookInfoMenuAction.AiIdentifyCharacters -> openCharacterList(openAiIdentify = true)
         }
     }
 
@@ -1995,9 +1996,9 @@ class BookInfoViewModel(
         emitEffect(BookInfoEffect.OpenKnowledgeList(bookUrl))
     }
 
-    private fun openCharacterList() {
+    private fun openCharacterList(openAiIdentify: Boolean = false) {
         val bookUrl = currentBook?.bookUrl ?: return
-        emitEffect(BookInfoEffect.OpenCharacterList(bookUrl))
+        emitEffect(BookInfoEffect.OpenCharacterList(bookUrl, openAiIdentify))
     }
 
     private fun openEventList() {

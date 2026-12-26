@@ -76,7 +76,7 @@ fun BookInfoRouteScreen(
     onNavigateToExploreShow: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit = { _, _, _ -> },
     onOpenCharacterDetail: (bookUrl: String, characterId: String?) -> Unit = { _, _ -> },
     onOpenCharacterNetwork: (bookUrl: String) -> Unit = {},
-    onOpenCharacterList: (bookUrl: String) -> Unit = {},
+    onOpenCharacterList: (bookUrl: String, openAiIdentify: Boolean) -> Unit = { _, _ -> },
     onOpenKnowledgeList: (bookUrl: String) -> Unit = {},
     onOpenEventList: (bookUrl: String) -> Unit = {},
     onNavigateToReadingMemory: (bookUrl: String) -> Unit = {},
@@ -230,7 +230,7 @@ fun BookInfoRouteScreen(
                 }
 
                 is BookInfoEffect.OpenCharacterList -> {
-                    onOpenCharacterList(effect.bookUrl)
+                    onOpenCharacterList(effect.bookUrl, effect.openAiIdentify)
                 }
 
                 is BookInfoEffect.OpenEventList -> {

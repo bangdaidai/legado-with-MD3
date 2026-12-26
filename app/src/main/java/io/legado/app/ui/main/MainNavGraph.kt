@@ -99,6 +99,7 @@ import io.legado.app.ui.book.knowledge.BookKnowledgeListViewModel
 import io.legado.app.ui.book.knowledge.CharacterAvatarCropDialog
 import io.legado.app.ui.book.knowledge.CharacterAvatarSourceSheet
 import io.legado.app.ui.book.knowledge.CharacterDetailIntent
+import io.legado.app.ui.book.knowledge.CharacterListIntent
 import io.legado.app.ui.book.knowledge.deleteCharacterAvatar
 import io.legado.app.ui.book.knowledge.saveCharacterAvatar
 import io.legado.app.ui.book.manage.BookshelfManageRouteScreen
@@ -1688,8 +1689,8 @@ onNavigateToAuthorManagement = {
             onOpenCharacterNetwork = { bookUrl ->
                 onNavigateToRoute(MainRouteBookCharacterNetwork(bookUrl))
             },
-            onOpenCharacterList = { bookUrl ->
-                onNavigateToRoute(MainRouteBookCharacterList(bookUrl))
+            onOpenCharacterList = { bookUrl, openAiIdentify ->
+                onNavigateToRoute(MainRouteBookCharacterList(bookUrl, openAiIdentify))
             },
             onOpenKnowledgeList = { bookUrl ->
                 onNavigateToRoute(MainRouteBookKnowledgeList(bookUrl))
@@ -1792,6 +1793,12 @@ onNavigateToAuthorManagement = {
             key = "CharacterList:${route.bookUrl}",
             parameters = { parametersOf(route.bookUrl) }
         )
+        // 书籍信息页的「AI 识别人物」进入时直接展开识别面板，省掉再点一次页内按钮
+        LaunchedEffect(route.openAiIdentify) {
+            if (route.openAiIdentify) {
+                viewModel.onIntent(CharacterListIntent.OpenAiIdentify)
+            }
+        }
         BookCharacterListScreen(
             state = viewModel.uiState.collectAsStateWithLifecycle().value,
             onIntent = viewModel::onIntent,
