@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,54 +61,6 @@ enum class ReasoningCardState(val expanded: Boolean) {
     Expanded(true),
 }
 
-@Stable
-private class ReasoningState(
-    val scrollState: ScrollState,
-) {
-    var expandState by mutableStateOf(ReasoningCardState.Collapsed)
-    var elapsedSeconds by mutableStateOf(0f)
-}
-
-@Composable
-private fun rememberReasoningState(
-    text: String,
-    isStreaming: Boolean,
-    messageCreatedAt: Long,
-): Pair<ReasoningState, Boolean> {
-    val scrollState = rememberScrollState()
-    val state = remember(messageCreatedAt) {
-        ReasoningState(scrollState = scrollState)
-    }
-
-    // Auto-expand to Preview during streaming, auto-close after
-    LaunchedEffect(text, isStreaming) {
-        if (isStreaming) {
-            if (!state.expandState.expanded) {
-                state.expandState = ReasoningCardState.Preview
-            }
-            scrollState.animateScrollTo(scrollState.maxValue)
-        } else {
-            if (state.expandState.expanded) {
-                state.expandState = ReasoningCardState.Collapsed
-            }
-        }
-    }
-
-    // Duration timer during streaming - update once per second
-    LaunchedEffect(isStreaming) {
-        if (isStreaming) {
-            while (isActive) {
-                state.elapsedSeconds = (System.currentTimeMillis() - messageCreatedAt) / 1000f
-                delay(1000)
-            }
-        } else {
-            state.elapsedSeconds = (System.currentTimeMillis() - messageCreatedAt) / 1000f
-        }
-    }
-
-    return state to isStreaming
-}
-
 /**
  * A reasoning card with three display states:
  * - **Collapsed**: header row with "Thinking" label, click to expand
@@ -129,7 +79,43 @@ fun ReasoningCard(
     // 思考文本尚未到达时仍显示"思考中"头部，给调用方一个明确的进行中信号
     if (text.isBlank() && !isStreaming) return
 
-    val (state, loading) = rememberReasoningState(text, isStreaming, messageCreatedAt)
+    val loading = isStreaming
+    val scrollState = rememberScrollState()
+    // 折叠态与计时直接持有内置可变状态。此前这两项装在一个私有状态持有类里，
+    // 该类实例只以 Object 形式躺在 remember 槽位、再被各处强转；槽位错位时就会抛
+    // "java.lang.Long cannot be cast to ReasoningState"（线上 R8 崩溃栈）。
+    // 拆成内置状态后，同样的错位最多表现为展示状态不刷新，不会再崩溃。
+    var expandState by remember(messageCreatedAt) {
+        mutableStateOf(ReasoningCardState.Collapsed)
+    }
+    var elapsedSeconds by remember(messageCreatedAt) { mutableStateOf(0f) }
+
+    // Auto-expand to Preview during streaming, auto-close after
+    LaunchedEffect(text, isStreaming) {
+        if (isStreaming) {
+            if (!expandState.expanded) {
+                expandState = ReasoningCardState.Preview
+            }
+            scrollState.animateScrollTo(scrollState.maxValue)
+        } else {
+            if (expandState.expanded) {
+                expandState = ReasoningCardState.Collapsed
+            }
+        }
+    }
+
+    // Duration timer during streaming - update once per second
+    LaunchedEffect(isStreaming) {
+        if (isStreaming) {
+            while (isActive) {
+                elapsedSeconds = (System.currentTimeMillis() - messageCreatedAt) / 1000f
+                delay(1000)
+            }
+        } else {
+            elapsedSeconds = (System.currentTimeMillis() - messageCreatedAt) / 1000f
+        }
+    }
+
     val fadeHeight = 64f
 
     Column(
@@ -142,7 +128,7 @@ fun ReasoningCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable {
-                    state.expandState = when (state.expandState) {
+                    expandState = when (expandState) {
                         ReasoningCardState.Collapsed -> ReasoningCardState.Expanded
                         ReasoningCardState.Preview -> ReasoningCardState.Expanded
                         ReasoningCardState.Expanded -> if (loading)
@@ -162,7 +148,7 @@ fun ReasoningCard(
             // Animated label: show duration during streaming, static text otherwise
             AnimatedContent(
                 targetState = if (loading) {
-                    stringResource(R.string.ai_thinking_seconds, state.elapsedSeconds)
+                    stringResource(R.string.ai_thinking_seconds, elapsedSeconds)
                 } else {
                     stringResource(R.string.ai_reasoning_done)
                 },
@@ -181,7 +167,7 @@ fun ReasoningCard(
             }
             Spacer(modifier = Modifier.weight(1f))
             val arrowRotation by animateFloatAsState(
-                targetValue = if (state.expandState.expanded) 0f else -90f,
+                targetValue = if (expandState.expanded) 0f else -90f,
                 label = "ReasoningArrowRotation"
             )
             Icon(
@@ -195,8 +181,8 @@ fun ReasoningCard(
         }
 
         // Content area
-        if (state.expandState != ReasoningCardState.Collapsed && text.isNotBlank()) {
-            val isPreview = state.expandState == ReasoningCardState.Preview
+        if (expandState != ReasoningCardState.Collapsed && text.isNotBlank()) {
+            val isPreview = expandState == ReasoningCardState.Preview
             val contentModifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -224,7 +210,7 @@ fun ReasoningCard(
                                 }
                             }
                             .heightIn(max = 100.dp)
-                            .verticalScroll(state.scrollState)
+                            .verticalScroll(scrollState)
                     } else Modifier
                 )
 
