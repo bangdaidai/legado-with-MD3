@@ -446,6 +446,8 @@ private class FakeBookKnowledgeGateway(
     ): List<BookOutlineNode> = emptyList()
 
     override suspend fun upsertCharacterProfile(profile: BookCharacterProfile) = Unit
+
+    override suspend fun markCharacterAsProtagonist(bookUrl: String, name: String) = Unit
     override suspend fun upsertCharacterEvent(event: BookCharacterEvent) = Unit
     override suspend fun upsertCharacterRelation(relation: BookCharacterRelation) = Unit
     override suspend fun upsertKnowledgeEntry(entry: BookKnowledgeEntry) = Unit

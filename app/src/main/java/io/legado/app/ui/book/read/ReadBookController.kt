@@ -144,6 +144,7 @@ class ReadBookController(
 
     private val readSettingsGateway get() = org.koin.core.context.GlobalContext.get().get<io.legado.app.domain.gateway.ReadSettingsGateway>()
     private val aloudSettingsGateway get() = org.koin.core.context.GlobalContext.get().get<io.legado.app.domain.gateway.ReadAloudSettingsGateway>()
+    private val bookKnowledgeGateway get() = org.koin.core.context.GlobalContext.get().get<io.legado.app.domain.gateway.BookKnowledgeGateway>()
 
     internal val layoutController = ReaderLayoutCoordinator(
         updateLayoutSize = { _, _ -> },
@@ -2243,26 +2244,7 @@ class ReadBookController(
     private fun setProtagonistBySelection(name: String) {
         val book = ReadBook.book ?: return
         activity.lifecycleScope.launch(IO) {
-            val dao = appDb.bookKnowledgeDao
-            val existing = dao.getCharacterProfile(book.bookUrl, name)
-                ?: dao.getCharacterByNameIncludeDeleted(book.bookUrl, name)
-            if (existing != null) {
-                dao.upsertCharacterProfile(
-                    existing.copy(
-                        status = io.legado.app.data.entities.BookCharacterProfile.STATUS_ACTIVE,
-                        isProtagonist = true,
-                    )
-                )
-            } else {
-                dao.upsertCharacterProfile(
-                    io.legado.app.data.entities.BookCharacterProfile(
-                        id = java.util.UUID.randomUUID().toString(),
-                        bookUrl = book.bookUrl,
-                        name = name,
-                        isProtagonist = true,
-                    )
-                )
-            }
+            bookKnowledgeGateway.markCharacterAsProtagonist(book.bookUrl, name)
             withContext(Main) {
                 HighlightProtagonistPatterns.invalidate()
                 if (viewModel.isInitFinish) {

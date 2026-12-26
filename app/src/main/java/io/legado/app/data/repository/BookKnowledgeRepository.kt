@@ -116,6 +116,31 @@ class BookKnowledgeRepository(
             dao.upsertCharacterProfile(profile)
         }
 
+    override suspend fun markCharacterAsProtagonist(bookUrl: String, name: String) =
+        withContext(Dispatchers.IO) {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) return@withContext
+            val existing = dao.getCharacterProfile(bookUrl, trimmed)
+                ?: dao.getCharacterByNameIncludeDeleted(bookUrl, trimmed)
+            if (existing != null) {
+                dao.upsertCharacterProfile(
+                    existing.copy(
+                        status = BookCharacterProfile.STATUS_ACTIVE,
+                        isProtagonist = true,
+                    )
+                )
+            } else {
+                dao.upsertCharacterProfile(
+                    BookCharacterProfile(
+                        id = java.util.UUID.randomUUID().toString(),
+                        bookUrl = bookUrl,
+                        name = trimmed,
+                        isProtagonist = true,
+                    )
+                )
+            }
+        }
+
     override suspend fun upsertCharacterEvent(event: BookCharacterEvent) =
         withContext(Dispatchers.IO) {
             dao.upsertCharacterEvent(event)

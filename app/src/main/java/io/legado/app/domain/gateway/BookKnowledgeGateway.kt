@@ -67,6 +67,13 @@ interface BookKnowledgeGateway {
     ): List<BookOutlineNode>
 
     suspend fun upsertCharacterProfile(profile: BookCharacterProfile)
+
+    /**
+     * 把 [name] 标记为本书主角：已有角色直接翻标记（已删除的复活），没有则新建。
+     * 供阅读页长按「设为主角」使用，避免 UI 层直连角色表。
+     */
+    suspend fun markCharacterAsProtagonist(bookUrl: String, name: String)
+
     suspend fun upsertCharacterEvent(event: BookCharacterEvent)
     suspend fun upsertCharacterRelation(relation: BookCharacterRelation)
     suspend fun upsertKnowledgeEntry(entry: BookKnowledgeEntry)
