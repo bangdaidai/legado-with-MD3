@@ -41,6 +41,54 @@ fun VoiceTraitTag(
 }
 
 /**
+ * 语言/区域代码压成单个汉字标签：`zh-CN` → 中、`zh-TW` → 台、`zh-HK` / `yue-CN` → 粤。
+ *
+ * 音色目录、脚本、系统 TTS 的 locale 写法不统一（zh-CN、yue-CN、zh-HK、zh-CN-sichuan、
+ * 甚至逗号拼接的多语言），直接展示原码或截前 6 位又长又乱。只认常见语言，认不出的不显示，
+ * 避免冒出 `zh-CN`、`Chines` 这类标签；已经是单字标签的原样返回，可重复调用。
+ */
+fun voiceLanguageTag(raw: String?): String? {
+    val first = raw.orEmpty().split(',', '，', ';', '/').firstOrNull()?.trim().orEmpty()
+    if (first.isEmpty()) return null
+    if (first.length == 1) return first
+    val lower = first.lowercase()
+    val code = lower.replace('_', '-')
+    val mapped = when {
+        code.startsWith("yue") || "-hk" in code || "-mo" in code || "cantonese" in lower -> "粤"
+        code.startsWith("zh-tw") || code.startsWith("zh-hant") || "taiwan" in lower -> "台"
+        code.startsWith("wuu") -> "吴"
+        code.startsWith("zh") || code.startsWith("cmn") || "chinese" in lower -> "中"
+        code.startsWith("en") || "english" in lower -> "英"
+        code.startsWith("ja") || "japanese" in lower -> "日"
+        code.startsWith("ko") || "korean" in lower -> "韩"
+        code.startsWith("fr") -> "法"
+        code.startsWith("de") -> "德"
+        code.startsWith("es") -> "西"
+        code.startsWith("ru") -> "俄"
+        code.startsWith("it") -> "意"
+        code.startsWith("pt") -> "葡"
+        code.startsWith("ar") -> "阿"
+        code.startsWith("th") -> "泰"
+        code.startsWith("vi") -> "越"
+        code.startsWith("id") -> "印"
+        code.startsWith("ms") -> "马"
+        code.startsWith("tr") -> "土"
+        code.startsWith("nl") -> "荷"
+        code.startsWith("pl") -> "波"
+        else -> when {
+            "粤" in first || "粵" in first -> "粤"
+            "台" in first || "臺灣" in first || "台湾" in first -> "台"
+            "中文" in first || "普通话" in first || "国语" in first || "國語" in first -> "中"
+            "英文" in first || "英语" in first || "英語" in first -> "英"
+            "日文" in first || "日语" in first || "日語" in first -> "日"
+            "韩文" in first || "韩语" in first || "韓語" in first -> "韩"
+            else -> null
+        }
+    }
+    return mapped
+}
+
+/**
  * 标签行：性别（有才显示）+ 语言 + 风格 + 描述标签 + 引擎名灰字。
  */
 @Composable
@@ -58,7 +106,7 @@ fun VoiceTraitTagRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         genderLabel?.let { VoiceTraitTag(it) }
-        languageLabel?.let { VoiceTraitTag(it) }
+        voiceLanguageTag(languageLabel)?.let { VoiceTraitTag(it) }
         styleLabel?.let { VoiceTraitTag(it) }
         tags.forEach { tag ->
             if (tag.isNotBlank()) VoiceTraitTag(tag)
@@ -108,7 +156,7 @@ fun VoiceTraitTagStrip(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         genderSymbol?.let { VoiceTraitTag(it) }
-        language.takeIf(String::isNotBlank)?.let { VoiceTraitTag(it.take(6)) }
+        voiceLanguageTag(language)?.let { VoiceTraitTag(it) }
         style.takeIf(String::isNotBlank)?.let { VoiceTraitTag(it) }
         visibleTags.forEach { VoiceTraitTag(it) }
         engineName.takeIf(String::isNotBlank)?.let { VoiceTraitTag(it) }

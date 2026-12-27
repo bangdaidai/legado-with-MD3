@@ -66,6 +66,7 @@ import androidx.compose.material3.Checkbox
 import io.legado.app.ui.book.readaloud.cloudtts.VoiceCardItem
 import io.legado.app.ui.book.readaloud.cloudtts.VoiceTraitTag
 import io.legado.app.ui.book.readaloud.cloudtts.VoiceTraitTagStrip
+import io.legado.app.ui.book.readaloud.cloudtts.voiceLanguageTag
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
@@ -1259,8 +1260,8 @@ fun MemberPickerDialog(
                                                 VoiceTraitTag(text = "♀")
                                             else -> Unit
                                         }
-                                        cand.language.takeIf(String::isNotBlank)?.let {
-                                            VoiceTraitTag(text = it.take(6))
+                                        voiceLanguageTag(cand.language)?.let {
+                                            VoiceTraitTag(text = it)
                                         }
                                         cand.style.takeIf(String::isNotBlank)?.let {
                                             VoiceTraitTag(text = it)

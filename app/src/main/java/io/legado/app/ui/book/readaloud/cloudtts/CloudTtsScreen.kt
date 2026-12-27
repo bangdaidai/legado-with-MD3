@@ -505,8 +505,8 @@ fun CloudTtsScreen(
                                     voice.categoryKey.takeIf(String::isNotBlank)?.let {
                                         add(stringResource(fishVoiceCategoryLabel(it)))
                                     }
-                                    voice.languageLabel.takeIf(String::isNotBlank)?.let {
-                                        add(it.take(6))
+                                    voiceLanguageTag(voice.languageLabel)?.let {
+                                        add(it)
                                     }
                                     voice.styleLabel.takeIf(String::isNotBlank)?.let {
                                         add(it)
@@ -1866,7 +1866,7 @@ private fun TtsVoicePresetEditorContent(
                             // 标签统一放到标题下方一行，左对齐、去重，避免与第一行重复占用两行
                             scrollableTags = {
                                 val rows = buildList {
-                                    voice.locale.takeIf(String::isNotBlank)?.let { add(it.take(6)) }
+                                    voiceLanguageTag(voice.locale)?.let { add(it) }
                                     voice.categoryKey.takeIf(String::isNotBlank)?.let {
                                         add(stringResource(fishVoiceCategoryLabel(it)))
                                     }
