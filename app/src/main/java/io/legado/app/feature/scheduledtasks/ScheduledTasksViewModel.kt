@@ -26,6 +26,7 @@ class ScheduledTasksViewModel(
     val effects = _effects.asSharedFlow()
 
     init {
+        coordinator.refresh()
         viewModelScope.launch {
             combine(coordinator.rows, coordinator.jobRegistered) { rows, registered ->
                 rows to registered
