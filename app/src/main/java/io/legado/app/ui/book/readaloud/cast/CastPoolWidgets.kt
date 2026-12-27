@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import io.legado.app.ui.widget.components.EmptyMessage
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.TinySwitch
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallOutlinedButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -69,10 +71,13 @@ import io.legado.app.ui.book.readaloud.cloudtts.VoiceTraitTagStrip
 import io.legado.app.ui.book.readaloud.cloudtts.voiceLanguageTag
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
+import io.legado.app.ui.widget.components.menu.AppChoiceDropdown
+import io.legado.app.ui.widget.components.menu.AppChoiceOption
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.reorderAccessibility
 import io.legado.app.ui.widget.components.text.AppText
+import kotlinx.collections.immutable.toImmutableList
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 
@@ -847,7 +852,12 @@ private fun UnassignedVoiceRow(
     }
 }
 
-/** 「归入声音池」对话框：点一个池即归入（一音色一组，原池自动挪出），无确认步。 */
+/**
+ * 「归入声音池」对话框：下拉选一个池即归入（一音色一组，原池自动挪出），无确认步。
+ *
+ * 选项复用 App 统一下拉 [AppChoiceDropdown]：与音色编辑里的模型、风格选择同一套菜单样式，
+ * 不再自绘一列裸文本行。池名后带分组名，同名池在不同分组下也能区分。
+ */
 @Composable
 fun AssignVoiceDialog(
     show: Boolean,
@@ -856,64 +866,53 @@ fun AssignVoiceDialog(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val options = remember(choices) {
+        choices.map { pool ->
+            AppChoiceOption(
+                id = pool.id,
+                label = if (pool.groupName.isNotBlank()) {
+                    "${pool.name} · ${pool.groupName}"
+                } else {
+                    pool.name
+                },
+            )
+        }.toImmutableList()
+    }
     AppAlertDialog(
         show = show,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.cast_pool_assign_voice_title),
         content = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppText(
                     text = voiceName,
                     style = LegadoTheme.typography.labelMedium,
                     color = LegadoTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                if (choices.isEmpty()) {
+                    EmptyMessage(
+                        messageResId = R.string.cast_pool_assign_voice_empty,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    AppChoiceDropdown(
+                        options = options,
+                        selectedId = null,
+                        onSelect = onPick,
+                        title = stringResource(R.string.cast_pool_assign_voice_title),
+                        modifier = Modifier.fillMaxWidth(),
+                        compact = true,
+                        triggerShape = IconButtonDefaults.extraSmallRoundShape,
                     ) {
-                        if (choices.isEmpty()) {
-                            EmptyMessage(
-                                messageResId = R.string.cast_pool_assign_voice_empty,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        choices.forEach { pool ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onPick(pool.id) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    AppText(
-                                        text = pool.name,
-                                        style = LegadoTheme.typography.labelMediumEmphasized,
-                                        color = LegadoTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (pool.groupName.isNotBlank()) {
-                                        AppText(
-                                            text = pool.groupName,
-                                            style = LegadoTheme.typography.labelSmall,
-                                            color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        MediumTonalButton(
+                            onClick = null,
+                            text = stringResource(R.string.regex_cast_pick_pool),
+                            icon = Icons.Default.ArrowDropDown,
+                            modifier = this.modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
