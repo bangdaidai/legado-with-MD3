@@ -14,6 +14,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 
+/** 音色页分组筛选里「无目录分组」的取值；与 [io.legado.app.domain.model.readaloud.FishAudioVoiceCategory.key] 不冲突。 */
+const val VOICE_CATEGORY_OTHER = "__other__"
+
 @Stable
 data class CloudTtsUiState(
     val loading: Boolean = true,
@@ -44,6 +47,8 @@ data class CloudTtsUiState(
     val previewingCandidateVoiceId: String? = null,
     /** 音色列表的性别筛选，空串为不筛选；取值见 [io.legado.app.help.readaloud.ReadAloudVoiceTraits] */
     val voiceGenderFilter: String = "",
+    /** 音色页的目录分组筛选，空串为不筛选；取值见 [io.legado.app.domain.model.readaloud.FishAudioVoiceCategory] 或 [VOICE_CATEGORY_OTHER] */
+    val voiceCategoryFilter: String = "",
     /** null = 引擎列表；非 null = 只展示该引擎名下音色的详情。 */
     val selectedEngineKey: TtsEngineKey? = null,
     /** 试听文本（用户改过的或内置默认），试听悬浮窗打开时填它。 */
@@ -128,6 +133,10 @@ data class TtsManagedEngineItemUi(
     val styleLabel: String = "",
     /** 第二行横滑标签：引擎名 / 所在声音池 / 用户标注等；已滤掉与第一行重复的项 */
     val secondaryTags: List<String> = emptyList(),
+    /** 所属声音池名（直接复用 voicePoolNames），卡片第二行展示 */
+    val poolNames: List<String> = emptyList(),
+    /** 引擎目录分组键，音色页按目录分节与首行分组小标签用；空表示非目录音色 */
+    val categoryKey: String = "",
     val engineName: String = "",
 )
 
@@ -273,6 +282,8 @@ sealed interface CloudTtsIntent {
     data class ToggleDefaultNarratorVoice(val id: String) : CloudTtsIntent
     /** 切换音色列表的性别筛选，传空串为取消筛选 */
     data class SetVoiceGenderFilter(val gender: String) : CloudTtsIntent
+    /** 切换音色页的目录分组筛选，传空串为取消筛选 */
+    data class SetVoiceCategoryFilter(val categoryKey: String) : CloudTtsIntent
     data class ConfirmRenameVoice(val name: String) : CloudTtsIntent
     data class UpdateEngineEditor(val editor: CloudTtsEngineEditorUi) : CloudTtsIntent
     data class UpdateVoiceEditor(val editor: TtsVoicePresetEditorUi) : CloudTtsIntent

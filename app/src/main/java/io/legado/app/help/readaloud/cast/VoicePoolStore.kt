@@ -9,9 +9,12 @@ import io.legado.app.data.entities.VoicePoolEntity
 import io.legado.app.data.entities.VoicePoolGroupEntity
 import io.legado.app.data.entities.VoicePoolMember
 import io.legado.app.data.repository.toDomain
+import io.legado.app.domain.model.readaloud.CloudTtsProviderType
+import io.legado.app.domain.model.readaloud.FishAudioVoiceCategory
 import io.legado.app.domain.model.readaloud.ReadAloudVoice
 import io.legado.app.help.readaloud.ReadAloudVoiceTraits
 import io.legado.app.help.readaloud.VoiceTraits
+import io.legado.app.help.readaloud.playback.FishAudioVoiceCatalog
 import org.koin.core.context.GlobalContext
 import java.util.UUID
 
@@ -684,17 +687,19 @@ object VoicePoolStore {
     }
 
     /**
-     * 目录音色自动入池，两条规则并行：
+     * 目录音色自动入池，优先使用目录现成的分类，避免再按名字或标签猜一次：
      *
-     * A. 池分类字段匹配（预置的性别×年龄段矩阵）：池 gender 等于音色性别，且池
-     *    ageBand 等于由目录标签推断的年龄段（「少女-清亮情绪」→teen→「女少女」池）；
+     * A. Fish Audio 离线目录：按音色的 [FishAudioVoiceCategory] 直接映射到默认池的
+     *    「性别 × 年龄段」矩阵；system / unspecified 不自动归池。
+     * B. 其余音色仍按性别 + 目录标签推断年龄段（「少女-清亮情绪」→teen→「女少女」池），
      *    标签推不出年龄段时落同性别 ageBand=unknown 的池（「失配女」语义恰好对）。
-     * B. 标签核心词匹配：自定义池名去掉结尾「音」后的核心词出现在音色标签里。
+     * C. 标签核心词匹配：自定义池名去掉结尾「音」后的核心词出现在音色标签里。
      *
      * 只处理**尚不属于任何池**的音色——用户已经手动分过池（或清空过归属）的
      * 不碰，避免每次同步覆盖一次手工整理；池不存在不自动建。
      */
     suspend fun autoAssignByTags(): Int {
+        ensureSeeded()
         val pools = appDb.voicePoolDao.getAll().filter { it.enabled }
         if (pools.isEmpty()) return 0
         val membership = voicePoolMap()
@@ -707,23 +712,40 @@ object VoicePoolStore {
         val byGender = pools.filter {
             it.gender != VoicePoolEntity.VOICE_POOL_GENDER_UNKNOWN
         }.groupBy { it.gender }
+        val fishEngineIds = appDb.cloudTtsEngineDao.getAll()
+            .filter { it.provider == CloudTtsProviderType.FishAudio.storageValue }
+            .mapTo(mutableSetOf()) { it.id }
         val joins = mutableListOf<Target>()
 
         pending.forEach { voice ->
+            val catalogCategory = if (voice.engineType == ReadAloudVoice.ENGINE_CLOUD &&
+                voice.engineId in fishEngineIds
+            ) {
+                FishAudioVoiceCatalog.descriptor(voice.speakerId)?.categoryKey.orEmpty()
+            } else {
+                ""
+            }
             val traits = ReadAloudVoiceTraits.of(voice.toDomain())
             val tags = traits.tags
 
             // 「一音色一组」是池的既有语义（入池即移出其它池），自动归类同样每条
-            // 音色只定一个目标池：性别矩阵优先，没命中再看自定义池核心词
+            // 音色只定一个目标池：目录分类 / 性别矩阵优先，没命中再看自定义池核心词
             val target = run {
-                if (traits.gender != ReadAloudVoiceTraits.GENDER_UNKNOWN) {
-                    val ageBand = ageBandFromTags(tags)
-                    byGender[traits.gender]?.firstOrNull { it.ageBand == ageBand }
-                        ?.let { return@run it }
-                }
-                pools.firstOrNull { pool ->
-                    val core = pool.name.trim().trimEnd('音')
-                    core.length >= 2 && tags.any { it.contains(core, ignoreCase = true) }
+                val classification = categoryToPoolClassification(catalogCategory)
+                if (classification != null) {
+                    val (gender, ageBand) = classification
+                    byGender[gender]?.firstOrNull { it.isDefault && it.ageBand == ageBand }
+                        ?: byGender[gender]?.firstOrNull { it.ageBand == ageBand }
+                } else {
+                    if (traits.gender != ReadAloudVoiceTraits.GENDER_UNKNOWN) {
+                        val ageBand = ageBandFromTags(tags)
+                        byGender[traits.gender]?.firstOrNull { it.ageBand == ageBand }
+                            ?.let { return@run it }
+                    }
+                    pools.firstOrNull { pool ->
+                        val core = pool.name.trim().trimEnd('音')
+                        core.length >= 2 && tags.any { it.contains(core, ignoreCase = true) }
+                    }
                 }
             }
             target?.let { pool ->
@@ -738,6 +760,36 @@ object VoicePoolStore {
         joins.forEach { addMembers(it.poolId, it.voiceIds) }
         return joins.sumOf { it.voiceIds.size }
     }
+
+    /** 目录 16 类 → 默认池的（性别, 年龄段）；system / unspecified 不自动归池。 */
+    internal fun categoryToPoolClassification(categoryKey: String): Pair<String, String>? =
+        when (categoryKey) {
+            FishAudioVoiceCategory.BOY.key ->
+                ReadAloudVoiceTraits.GENDER_MALE to VoicePoolEntity.VOICE_POOL_AGE_CHILD
+            FishAudioVoiceCategory.GIRL.key ->
+                ReadAloudVoiceTraits.GENDER_FEMALE to VoicePoolEntity.VOICE_POOL_AGE_CHILD
+            FishAudioVoiceCategory.TEEN_MALE.key ->
+                ReadAloudVoiceTraits.GENDER_MALE to VoicePoolEntity.VOICE_POOL_AGE_TEEN
+            FishAudioVoiceCategory.TEEN_FEMALE.key ->
+                ReadAloudVoiceTraits.GENDER_FEMALE to VoicePoolEntity.VOICE_POOL_AGE_TEEN
+            FishAudioVoiceCategory.YOUNG_MALE.key ->
+                ReadAloudVoiceTraits.GENDER_MALE to VoicePoolEntity.VOICE_POOL_AGE_YOUNG_ADULT
+            FishAudioVoiceCategory.YOUNG_FEMALE.key ->
+                ReadAloudVoiceTraits.GENDER_FEMALE to VoicePoolEntity.VOICE_POOL_AGE_YOUNG_ADULT
+            FishAudioVoiceCategory.MIDDLE_MALE.key ->
+                ReadAloudVoiceTraits.GENDER_MALE to VoicePoolEntity.VOICE_POOL_AGE_ADULT
+            FishAudioVoiceCategory.MIDDLE_FEMALE.key ->
+                ReadAloudVoiceTraits.GENDER_FEMALE to VoicePoolEntity.VOICE_POOL_AGE_ADULT
+            FishAudioVoiceCategory.OLDER_MALE.key ->
+                ReadAloudVoiceTraits.GENDER_MALE to VoicePoolEntity.VOICE_POOL_AGE_ELDERLY
+            FishAudioVoiceCategory.OLDER_FEMALE.key ->
+                ReadAloudVoiceTraits.GENDER_FEMALE to VoicePoolEntity.VOICE_POOL_AGE_ELDERLY
+            FishAudioVoiceCategory.NARRATOR_MALE.key, FishAudioVoiceCategory.OTHER_MALE.key ->
+                ReadAloudVoiceTraits.GENDER_MALE to VoicePoolEntity.VOICE_POOL_AGE_UNKNOWN
+            FishAudioVoiceCategory.NARRATOR_FEMALE.key, FishAudioVoiceCategory.OTHER_FEMALE.key ->
+                ReadAloudVoiceTraits.GENDER_FEMALE to VoicePoolEntity.VOICE_POOL_AGE_UNKNOWN
+            else -> null
+        }
 
     /** 目录标签 → 年龄段；无年龄线索返回 unknown（落「失配男/女」池）。 */
     private fun ageBandFromTags(tags: List<String>): String {

@@ -49,6 +49,7 @@ import io.legado.app.help.readaloud.playback.BreezeCloudTtsOptions
 import io.legado.app.help.readaloud.playback.BreezeCustomVoiceEntry
 import io.legado.app.help.readaloud.playback.CloudTtsAudioSynthesizer
 import io.legado.app.help.readaloud.playback.FishAudioModelCatalog
+import io.legado.app.help.readaloud.playback.FishAudioVoiceCatalog
 import io.legado.app.help.readaloud.script.TtsScriptMetadata
 import io.legado.app.help.readaloud.playback.HttpTtsAudioSynthesizer
 import io.legado.app.help.readaloud.playback.HttpTtsFileSynthesizer
@@ -123,8 +124,10 @@ class CloudTtsViewModel(
      */
     private var labels = emptyMap<String, VoiceLabel>()
 
-    /** voiceId → 所在声音池名字列表，卡片第二行的池标签；随 [pruneAndPublish] 刷。 */
+    /** voiceId → 所在声音池名字列表，卡片第二行的池标签。 */
     private var voicePoolNames = emptyMap<String, List<String>>()
+    /** 已补同步过内置离线目录的引擎，避免每次引擎流变化都重跑 638 条入库。 */
+    private val syncedCatalogEngineIds = mutableSetOf<String>()
     private var systemEngines = emptyList<TtsEngineDescriptor>()
     private var httpEngines = emptyList<TtsEngineDescriptor>()
     private var bookUrl: String? = null
@@ -154,6 +157,17 @@ class CloudTtsViewModel(
                 httpEngines = allHttpEngines
                 savedVoices = allSavedVoices
                 pruneAndPublish()
+                // 老引擎/升级用户：把内置离线目录音色补进音色表，不必再手动全选添加
+                val unsynced = allEngines.filter {
+                    it.provider == CloudTtsProviderType.FishAudio && it.id !in syncedCatalogEngineIds
+                }
+                if (unsynced.isNotEmpty()) {
+                    unsynced.forEach { syncedCatalogEngineIds += it.id }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val changed = unsynced.sumOf { syncCustomEngineVoices(it).syncedCount }
+                        if (changed > 0) viewModelScope.launch { pruneAndPublish() }
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -176,6 +190,10 @@ class CloudTtsViewModel(
         }
     }
 
+    private suspend fun refreshVoicePoolNames() {
+        voicePoolNames = VoicePoolStore.poolNamesOfVoices()
+    }
+
     /**
      * 先删掉「引擎已经没了、音色却还挂在列表里」的孤儿，再把这一屏发出去。
      *
@@ -186,7 +204,7 @@ class CloudTtsViewModel(
      * 系统引擎列表为空时不判系统音色——初始化失败不等于所有引擎都被卸载了。
      */
     private suspend fun pruneAndPublish() {
-        voicePoolNames = VoicePoolStore.poolNamesOfVoices()
+        refreshVoicePoolNames()
         val systemEngineIds = systemEngines.flatMapTo(mutableSetOf()) {
             listOf(it.id, it.sourceId)
         }
@@ -225,6 +243,7 @@ class CloudTtsViewModel(
                 ).toPersistentSet(),
                 selectedEngineKey = selectedEngineKey,
                 voiceGenderFilter = state.voiceGenderFilter.takeIf { selectedEngineKey != null }.orEmpty(),
+                voiceCategoryFilter = state.voiceCategoryFilter.takeIf { selectedEngineKey != null }.orEmpty(),
                 voiceBatchMode = state.voiceBatchMode && selectedEngineKey != null,
                 loading = false,
                 excludedVoiceCount = excludedCount,
@@ -314,16 +333,18 @@ class CloudTtsViewModel(
             }
             is CloudTtsIntent.ToggleVoiceSelection -> _uiState.update { state ->
                 val picked = state.selectedVoiceIds.toMutableSet()
-                val visibleIds = voiceItems(state.voiceGenderFilter, state.selectedEngineKey)
-                    .mapTo(mutableSetOf()) { it.id }
+                val visibleIds = voiceItems(
+                    state.voiceGenderFilter, state.selectedEngineKey, state.voiceCategoryFilter,
+                ).mapTo(mutableSetOf()) { it.id }
                 if (intent.id !in visibleIds) return@update state
                 if (!picked.remove(intent.id)) picked += intent.id
                 state.copy(selectedVoiceIds = picked.toPersistentSet())
             }
 
             CloudTtsIntent.ToggleSelectAllVoices -> _uiState.update { state ->
-                val candidates = voiceItems(state.voiceGenderFilter, state.selectedEngineKey)
-                    .mapTo(mutableSetOf()) { it.id }
+                val candidates = voiceItems(
+                    state.voiceGenderFilter, state.selectedEngineKey, state.voiceCategoryFilter,
+                ).mapTo(mutableSetOf()) { it.id }
                 val picked =
                     if (state.selectedVoiceIds.containsAll(candidates)) emptySet() else candidates
                 state.copy(selectedVoiceIds = picked.toPersistentSet())
@@ -365,6 +386,14 @@ class CloudTtsViewModel(
                     voices = voiceItems(gender, state.selectedEngineKey),
                 )
             }
+            is CloudTtsIntent.SetVoiceCategoryFilter -> _uiState.update { state ->
+                val category = intent.categoryKey.takeUnless { value -> value == state.voiceCategoryFilter }
+                    .orEmpty()
+                state.copy(
+                    voiceCategoryFilter = category,
+                    selectedVoiceIds = persistentSetOf(),
+                )
+            }
             is CloudTtsIntent.ConfirmRenameVoice -> confirmRenameVoice(intent.name)
             is CloudTtsIntent.UpdateEngineEditor -> _uiState.update { it.copy(engineEditor = intent.editor) }
             is CloudTtsIntent.UpdateVoiceEditor -> _uiState.update { it.copy(voiceEditor = intent.editor) }
@@ -400,6 +429,7 @@ class CloudTtsViewModel(
             state.copy(
                 selectedEngineKey = key,
                 voiceGenderFilter = "",
+                voiceCategoryFilter = "",
                 voiceBatchMode = false,
                 selectedVoiceIds = persistentSetOf(),
                 excludedVoiceCount = voices.count { voice ->
@@ -415,6 +445,7 @@ class CloudTtsViewModel(
             state.copy(
                 selectedEngineKey = null,
                 voiceGenderFilter = "",
+                voiceCategoryFilter = "",
                 voiceBatchMode = false,
                 selectedVoiceIds = persistentSetOf(),
                 excludedVoiceCount = 0,
@@ -784,9 +815,11 @@ class CloudTtsViewModel(
                         )
                     }
                     persistVoiceAnnotations(current.id, editor)
-                    voicePoolNames = VoicePoolStore.poolNamesOfVoices()
+                    VoicePoolStore.autoAssignByTags()
+                    refreshVoicePoolNames()
                     _uiState.update {
                         it.copy(
+                            voices = voiceItems(it.voiceGenderFilter, it.selectedEngineKey),
                             voiceEditor = null,
                             discoveredVoices = persistentListOf(),
                             remoteSearchQuery = null,
@@ -815,9 +848,11 @@ class CloudTtsViewModel(
                 }
                 val annotatedVoiceId = singleVoice?.id ?: editor.editingVoiceId
                 if (annotatedVoiceId != null) persistVoiceAnnotations(annotatedVoiceId, editor)
-                voicePoolNames = VoicePoolStore.poolNamesOfVoices()
+                VoicePoolStore.autoAssignByTags()
+                refreshVoicePoolNames()
                 _uiState.update {
                     it.copy(
+                        voices = voiceItems(it.voiceGenderFilter, it.selectedEngineKey),
                         voiceEditor = null,
                         discoveredVoices = persistentListOf(),
                         remoteSearchQuery = null,
@@ -950,10 +985,19 @@ class CloudTtsViewModel(
                 }
             }
         }
+        // Fish Audio 内置离线目录直接入库为该引擎的默认音色，用户无需再手动逐个添加；
+        // 目录不触发网络请求，只有显式 customEntries 才走 resolveCustomVoices。
+        val catalog = if (engine.provider == CloudTtsProviderType.FishAudio) {
+            FishAudioVoiceCatalog.descriptors()
+        } else {
+            emptyList()
+        }
         return reconcileCustomEngineVoices(
             engine = engine,
             customEntries = customEntries,
-            resolved = resolved,
+            resolved = (catalog + resolved).distinctBy {
+                BreezeCloudTtsOptions.normalizeVoiceIdToken(it.id)
+            },
             voiceGateway = voiceGateway,
         )
     }
@@ -1339,6 +1383,7 @@ class CloudTtsViewModel(
                 pitch = baseRequest.pitch,
                 volume = baseRequest.volume,
                 format = baseRequest.format,
+                categoryKey = discovered?.categoryKey.orEmpty(),
             )),
             emotionCatalogJson = GSON.toJson(discovered?.styles.orEmpty()),
             createdAt = now,
@@ -1373,6 +1418,11 @@ class CloudTtsViewModel(
         val id = SpeechIdentity.voiceId(editor.engineType, editor.engineId, speakerId)
         val old = editor.editingVoiceId?.let { editingId -> voices.firstOrNull { it.id == editingId } }
             ?: voices.firstOrNull { it.id == id }
+        val discovered = _uiState.value.discoveredVoices.firstOrNull {
+            normalizeVoiceIdForProvider(it.id, provider) == speakerId
+        }
+        val categoryKey = discovered?.categoryKey?.takeIf(String::isNotBlank)
+            ?: old?.let(::categoryKeyOf).orEmpty()
         return ReadAloudVoice(
             id = id,
             engineType = editor.engineType,
@@ -1394,12 +1444,9 @@ class CloudTtsViewModel(
                 pitch = value.pitch,
                 volume = value.volume,
                 format = value.format,
+                categoryKey = categoryKey,
             )) } ?: systemConfig?.let(GSON::toJson) ?: "{}",
-            emotionCatalogJson = GSON.toJson(
-                _uiState.value.discoveredVoices.firstOrNull {
-                    normalizeVoiceIdForProvider(it.id, provider) == speakerId
-                }?.styles.orEmpty()
-            ),
+            emotionCatalogJson = GSON.toJson(discovered?.styles.orEmpty()),
             managedBy = old?.managedBy ?: ReadAloudVoice.MANAGED_BY_USER,
             enabled = old?.enabled ?: true,
             available = old?.available ?: true,
@@ -1501,12 +1548,22 @@ class CloudTtsViewModel(
     private fun voiceItems(
         genderFilter: String,
         engineKey: TtsEngineKey?,
+        categoryFilter: String = "",
     ): ImmutableList<CloudTtsVoiceItemUi> {
         if (engineKey == null) return persistentListOf()
         return voices.mapNotNull { voice ->
             if (!belongsToEngine(voice, engineKey)) return@mapNotNull null
             val traits = traitsOf(voice)
             if (genderFilter.isNotEmpty() && traits.gender != genderFilter) return@mapNotNull null
+            val categoryKey = categoryKeyOf(voice)
+            if (categoryFilter.isNotEmpty()) {
+                val matched = if (categoryFilter == VOICE_CATEGORY_OTHER) {
+                    categoryKey.isEmpty()
+                } else {
+                    categoryKey == categoryFilter
+                }
+                if (!matched) return@mapNotNull null
+            }
             val defaultNarrator = voice.id ==
                 readAloudSettingsGateway.currentSettings.defaultNarratorVoiceId &&
                 voice.id.isNotBlank()
@@ -1534,9 +1591,28 @@ class CloudTtsViewModel(
                 languageLabel = traits.language.takeIf(String::isNotBlank).orEmpty(),
                 styleLabel = traits.style.takeIf(String::isNotBlank).orEmpty(),
                 secondaryTags = secondary.take(6),
+                poolNames = voicePoolNames[voice.id].orEmpty(),
+                categoryKey = categoryKey,
                 engineName = engineName(voice.engineType, voice.engineId),
             )
         }.toImmutableList()
+    }
+
+    /** 目录展示分组键：优先读落库的 traitsJson，旧数据对 Fish Audio 引擎反查离线目录。 */
+    private fun categoryKeyOf(voice: ReadAloudVoice): String {
+        if (voice.engineType != ReadAloudVoice.ENGINE_CLOUD) return ""
+        val stored = runCatching {
+            GSON.fromJsonObject<CloudTtsVoiceConfig>(voice.traitsJson).getOrNull()?.categoryKey
+        }.getOrNull().orEmpty()
+        if (stored.isNotBlank()) return stored
+        val isFish = engines.any {
+            it.id == voice.engineId && it.provider == CloudTtsProviderType.FishAudio
+        }
+        return if (isFish) {
+            FishAudioVoiceCatalog.descriptor(voice.speakerId)?.categoryKey.orEmpty()
+        } else {
+            ""
+        }
     }
 
     private fun belongsToEngine(voice: ReadAloudVoice, key: TtsEngineKey): Boolean {
@@ -1583,7 +1659,9 @@ class CloudTtsViewModel(
         readAloudSettingsGateway.update {
             it.copy(defaultNarratorVoiceId = if (cleared) "" else id)
         }
-        _uiState.update { state -> state.copy(voices = voiceItems(state.voiceGenderFilter, state.selectedEngineKey)) }
+        _uiState.update { state ->
+            state.copy(voices = voiceItems(state.voiceGenderFilter, state.selectedEngineKey))
+        }
         toast(
             application.getString(
                 if (cleared) R.string.cloud_tts_default_narrator_cleared
@@ -1890,8 +1968,12 @@ class CloudTtsViewModel(
         // 只归尚无池归属的音色，不覆盖手工整理
         val autoJoined = VoicePoolStore.autoAssignByTags()
         if (autoJoined > 0) {
-            voicePoolNames = VoicePoolStore.poolNamesOfVoices()
-            _uiState.update { state -> state.copy(voices = voiceItems(state.voiceGenderFilter, state.selectedEngineKey)) }
+            refreshVoicePoolNames()
+            _uiState.update { state ->
+                state.copy(
+                    voices = voiceItems(state.voiceGenderFilter, state.selectedEngineKey),
+                )
+            }
         }
     }
 
@@ -2368,8 +2450,12 @@ internal suspend fun reconcileCustomEngineVoices(
                     displayName = descriptor.displayName.ifBlank { normalizedId },
                     traitsJson = GSON.toJson(
                         CloudTtsVoiceConfig(
+                            gender = descriptor.gender,
                             locale = descriptor.locale,
+                            style = descriptor.styles.firstOrNull().orEmpty(),
+                            role = descriptor.roleHints,
                             format = defaultAudioFormat,
+                            categoryKey = descriptor.categoryKey,
                         )
                     ),
                     emotionCatalogJson = GSON.toJson(descriptor.styles),
@@ -2387,10 +2473,12 @@ internal suspend fun reconcileCustomEngineVoices(
                 old.displayName == old.speakerId && descriptor.displayName.isNotBlank() -> descriptor.displayName
                 else -> old.displayName
             }
-            if (updatedName != old.displayName || !old.available) {
+            val nextTraits = traitsWithCatalogMeta(old.traitsJson, descriptor, defaultAudioFormat)
+            if (updatedName != old.displayName || !old.available || nextTraits != old.traitsJson) {
                 voiceGateway.upsertVoice(
                     old.copy(
                         displayName = updatedName,
+                        traitsJson = nextTraits,
                         available = true,
                         revision = old.revision + 1L,
                         updatedAt = now,
@@ -2412,6 +2500,34 @@ internal suspend fun reconcileCustomEngineVoices(
         syncedCount = changedCount,
         deletedVoices = staleVoices,
     )
+}
+
+/** 旧行补齐目录元数据：只写空缺键，不覆盖既有值；没有可补项时原样返回。 */
+internal fun traitsWithCatalogMeta(
+    oldTraitsJson: String,
+    descriptor: CloudTtsVoiceDescriptor,
+    defaultFormat: String,
+): String {
+    val obj = runCatching {
+        com.google.gson.JsonParser.parseString(oldTraitsJson)
+    }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+        ?: com.google.gson.JsonObject()
+    var changed = false
+    fun putIfBlank(key: String, value: String) {
+        if (value.isBlank()) return
+        val existing = obj.get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        if (existing.isBlank()) {
+            obj.addProperty(key, value)
+            changed = true
+        }
+    }
+    putIfBlank("categoryKey", descriptor.categoryKey)
+    putIfBlank("gender", descriptor.gender)
+    putIfBlank("locale", descriptor.locale)
+    putIfBlank("style", descriptor.styles.firstOrNull().orEmpty())
+    putIfBlank("role", descriptor.roleHints)
+    if (changed && obj.get("format") == null) obj.addProperty("format", defaultFormat)
+    return if (changed) obj.toString() else oldTraitsJson
 }
 
 /**

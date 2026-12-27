@@ -1,7 +1,9 @@
 package io.legado.app.ui.book.readaloud.cloudtts
 
 import io.legado.app.domain.gateway.ReadAloudVoiceGateway
+import com.google.gson.Gson
 import io.legado.app.domain.model.readaloud.BookVoiceBinding
+import io.legado.app.domain.model.readaloud.CloudTtsVoiceConfig
 import io.legado.app.domain.model.readaloud.CloudTtsEngine
 import io.legado.app.domain.model.readaloud.CloudTtsProviderType
 import io.legado.app.domain.model.readaloud.CloudTtsVoiceDescriptor
@@ -148,6 +150,85 @@ class CloudTtsCustomVoiceSyncAndParsingTest {
     }
 
     @Test
+    fun `reconcileCustomEngineVoices persists catalog category and backfills old rows`() = runBlocking {
+        val engine = fishEngine("fish-1")
+        val oldId = SpeechIdentity.voiceId(ReadAloudVoice.ENGINE_CLOUD, engine.id, "old_voice")
+        val gateway = FakeVoiceGateway(
+            mutableListOf(
+                ReadAloudVoice(
+                    id = oldId,
+                    engineType = ReadAloudVoice.ENGINE_CLOUD,
+                    engineId = engine.id,
+                    speakerId = "old_voice",
+                    displayName = "旧目录音色",
+                    traitsJson = """{"format":"mp3"}""",
+                    managedBy = ReadAloudVoice.MANAGED_BY_CLOUD_CUSTOM_VOICES,
+                ),
+            ),
+        )
+
+        val result = reconcileCustomEngineVoices(
+            engine = engine,
+            customEntries = emptyList(),
+            resolved = listOf(
+                CloudTtsVoiceDescriptor(
+                    id = "old_voice",
+                    displayName = "旧目录音色",
+                    gender = "female",
+                    locale = "zh",
+                    styles = listOf("温柔"),
+                    roleHints = "中年女声",
+                    categoryKey = "middle_female",
+                ),
+                CloudTtsVoiceDescriptor(
+                    id = "new_voice",
+                    displayName = "新目录音色",
+                    gender = "male",
+                    locale = "zh",
+                    styles = listOf("沉稳"),
+                    categoryKey = "middle_male",
+                ),
+            ),
+            voiceGateway = gateway,
+            now = 4_000L,
+        )
+
+        assertEquals(2, result.syncedCount)
+        val oldAfter = gateway.voices.first { it.id == oldId }
+        assertTrue(oldAfter.traitsJson.contains("\"categoryKey\":\"middle_female\""))
+        assertTrue(oldAfter.traitsJson.contains("\"format\":\"mp3\""))
+        val newAfter = gateway.voices.first { it.speakerId == "new_voice" }
+        val newTraits = Gson().fromJson(newAfter.traitsJson, CloudTtsVoiceConfig::class.java)
+        assertEquals("middle_male", newTraits.categoryKey)
+        assertEquals("male", newTraits.gender)
+        assertEquals("沉稳", newTraits.style)
+        assertEquals("zh", newTraits.locale)
+    }
+
+    @Test
+    fun `traitsWithCatalogMeta keeps existing fields and is idempotent`() {
+        val descriptor = CloudTtsVoiceDescriptor(
+            id = "v",
+            displayName = "v",
+            gender = "male",
+            locale = "en",
+            styles = listOf("narrator style"),
+            roleHints = "旁白",
+            categoryKey = "narrator_male",
+        )
+        val current = """{"gender":"female","style":"已改风格","format":"wav"}"""
+        val merged = traitsWithCatalogMeta(current, descriptor, "mp3")
+        val config = Gson().fromJson(merged, CloudTtsVoiceConfig::class.java)
+        assertEquals("female", config.gender)
+        assertEquals("已改风格", config.style)
+        assertEquals("narrator_male", config.categoryKey)
+        assertEquals("旁白", config.role)
+        assertEquals("en", config.locale)
+        assertEquals("wav", config.format)
+        assertEquals(merged, traitsWithCatalogMeta(merged, descriptor, "mp3"))
+    }
+
+    @Test
     fun `isRemovable and isEditable include cloud_custom_voices`() {
         val synced = ReadAloudVoice(
             id = "v1",
@@ -218,6 +299,13 @@ class CloudTtsCustomVoiceSyncAndParsingTest {
         id = id,
         name = "Breeze",
         provider = CloudTtsProviderType.BreezeTts,
+        apiKey = "key",
+    )
+
+    private fun fishEngine(id: String) = CloudTtsEngine(
+        id = id,
+        name = "Fish Audio",
+        provider = CloudTtsProviderType.FishAudio,
         apiKey = "key",
     )
 }

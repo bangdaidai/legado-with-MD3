@@ -2868,6 +2868,7 @@
     <string name="cloud_tts_preview_playback_failed">試聽播放失敗</string>
     <string name="cloud_tts_add_engine">新增雲端引擎</string>
     <string name="cloud_tts_add_voice">新增音色預設</string>
+    <string name="cloud_tts_set_default_engine">設為預設引擎</string>
     <string name="cloud_tts_voices_tab">音色</string>
     <string name="cloud_tts_engines_tab">引擎</string>
     <string name="cloud_tts_choose_engine">選擇引擎並新增音色</string>

@@ -408,6 +408,19 @@ fun CloudTtsScreen(
             }
         },
     ) { padding ->
+        val categoryKeys = remember(state.voices) {
+            io.legado.app.domain.model.readaloud.FishAudioVoiceCategory.entries
+                .map { it.key }
+                .filter { key -> state.voices.any { it.categoryKey == key } }
+        }
+        val hasOtherVoices = state.voices.any { it.categoryKey.isBlank() }
+        val voiceRows = remember(state.voices, state.voiceCategoryFilter) {
+            voiceRowsByCategory(
+                state.voices.filter {
+                    matchesVoiceCategory(it.categoryKey, state.voiceCategoryFilter)
+                },
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = adaptiveContentPadding(
@@ -416,7 +429,39 @@ fun CloudTtsScreen(
             ),
         ) {
             if (selectedEngineKey != null) {
-                item { EngineSectionTitle(R.string.cloud_tts_saved_voices) }
+                if (categoryKeys.isNotEmpty() || hasOtherVoices) {
+                    item(key = "voice_category_chips") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            MediumTonalButton(
+                                onClick = { onIntent(CloudTtsIntent.SetVoiceCategoryFilter("")) },
+                                selected = state.voiceCategoryFilter.isEmpty(),
+                                text = stringResource(R.string.fish_voice_group_all),
+                            )
+                            categoryKeys.forEach { key ->
+                                MediumTonalButton(
+                                    onClick = { onIntent(CloudTtsIntent.SetVoiceCategoryFilter(key)) },
+                                    selected = state.voiceCategoryFilter == key,
+                                    text = stringResource(fishVoiceCategoryLabel(key)),
+                                )
+                            }
+                            if (hasOtherVoices) {
+                                MediumTonalButton(
+                                    onClick = {
+                                        onIntent(CloudTtsIntent.SetVoiceCategoryFilter(VOICE_CATEGORY_OTHER))
+                                    },
+                                    selected = state.voiceCategoryFilter == VOICE_CATEGORY_OTHER,
+                                    text = stringResource(R.string.no_group),
+                                )
+                            }
+                        }
+                    }
+                }
                 if (state.voices.isEmpty() && !state.loading) {
                     item {
                         AppText(
@@ -425,134 +470,156 @@ fun CloudTtsScreen(
                         )
                     }
                 }
-                items(state.voices, key = { "voice:${it.id}" }) { voice ->
-                    VoiceCardItem(
-                        title = voice.title,
-                        // 第一行：紧跟名字的性别/语言/风格小图标
-                        tags = {
-                            Row(
-                                modifier = Modifier,
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (voice.isDefaultNarrator) {
-                                    VoiceTraitTag(
-                                        text = stringResource(R.string.cloud_tts_default_narrator_marker),
-                                        container = LegadoTheme.colorScheme.primaryContainer,
-                                        content = LegadoTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
-                                voice.genderLabel.takeIf(String::isNotBlank)?.let {
-                                    VoiceTraitTag(
-                                        text = when (voice.gender) {
-                                            io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE -> "♂"
-                                            else -> "♀"
-                                        },
-                                        container = if (voice.gender ==
-                                            io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE
-                                        ) {
-                                            LegadoTheme.colorScheme.primaryContainer
-                                        } else {
-                                            LegadoTheme.colorScheme.secondaryContainer
-                                        },
-                                        content = if (voice.gender ==
-                                            io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE
-                                        ) {
-                                            LegadoTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            LegadoTheme.colorScheme.onSecondaryContainer
-                                        },
-                                    )
-                                }
-                                voice.languageLabel.takeIf(String::isNotBlank)?.let {
-                                    VoiceTraitTag(
-                                        text = it.take(6),
-                                        container = LegadoTheme.colorScheme.tertiaryContainer,
-                                        content = LegadoTheme.colorScheme.onTertiaryContainer,
-                                    )
-                                }
-                                voice.styleLabel.takeIf(String::isNotBlank)?.let {
-                                    VoiceTraitTag(
-                                        text = it,
-                                        container = LegadoTheme.colorScheme.surfaceVariant,
-                                        content = LegadoTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                        // 第二行：池/用户标注等彩色小标签 + 引擎名弱色标签，横向滑动看全
-                        scrollableTags = {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 2.dp)
-                                    .horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                voice.secondaryTags.forEachIndexed { index, tag ->
-                                    // 五色轮换，与第一行风格块区分
-                                    val colors = listOf(
-                                        LegadoTheme.colorScheme.secondaryContainer to
-                                            LegadoTheme.colorScheme.onSecondaryContainer,
-                                        LegadoTheme.colorScheme.tertiaryContainer to
-                                            LegadoTheme.colorScheme.onTertiaryContainer,
-                                        LegadoTheme.colorScheme.primaryContainer to
-                                            LegadoTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    val color = colors[index % colors.size]
-                                    VoiceTraitTag(
-                                        text = tag,
-                                        container = color.first,
-                                        content = color.second,
-                                    )
-                                }
-                                voice.engineName.takeIf(String::isNotBlank)?.let {
-                                    VoiceTraitTag(
-                                        text = it,
-                                        container = LegadoTheme.colorScheme.surfaceVariant,
-                                        content = LegadoTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                        trailingContent = {
-                            if (state.voiceBatchMode) {
-                                // 任何音色都能勾选：入池不限 managedBy
-                                MediumTonalButton(
-                                    onClick = {
-                                        onIntent(CloudTtsIntent.ToggleVoiceSelection(voice.id))
-                                    },
-                                    selected = voice.id in state.selectedVoiceIds,
-                                    icon = Icons.Default.Check,
-                                    contentDescription =
-                                        stringResource(R.string.cloud_tts_batch_mode),
-                                )
+                items(
+                    voiceRows,
+                    key = { (title, voice) ->
+                        voice?.let { "voice:${it.id}" } ?: "category:$title"
+                    },
+                ) { (title, voice) ->
+                    if (voice == null) {
+                        EngineSectionTitle(
+                            if (title == VOICE_CATEGORY_OTHER) {
+                                stringResource(R.string.no_group)
                             } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    MediumTonalButton(
-                                        onClick = { onIntent(CloudTtsIntent.PreviewSavedVoice(voice.id)) },
-                                        onLongClick = { previewTextVoice = voice },
-                                        selected = state.previewingVoiceId == voice.id,
-                                        icon = Icons.Default.PlayArrow,
-                                        contentDescription = stringResource(R.string.voice_preview),
-                                    )
-                                    VoiceActionsMenu(voice, onIntent)
+                                stringResource(fishVoiceCategoryLabel(title))
+                            },
+                        )
+                    } else {
+                        VoiceCardItem(
+                            title = voice.title,
+                            // 第一行：紧跟名字的性别/语言/风格小图标
+                            tags = {
+                                Row(
+                                    modifier = Modifier,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (voice.isDefaultNarrator) {
+                                        VoiceTraitTag(
+                                            text = stringResource(R.string.cloud_tts_default_narrator_marker),
+                                            container = LegadoTheme.colorScheme.primaryContainer,
+                                            content = LegadoTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    voice.genderLabel.takeIf(String::isNotBlank)?.let {
+                                        VoiceTraitTag(
+                                            text = when (voice.gender) {
+                                                io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE -> "♂"
+                                                else -> "♀"
+                                            },
+                                            container = if (voice.gender ==
+                                                io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE
+                                            ) {
+                                                LegadoTheme.colorScheme.primaryContainer
+                                            } else {
+                                                LegadoTheme.colorScheme.secondaryContainer
+                                            },
+                                            content = if (voice.gender ==
+                                                io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE
+                                            ) {
+                                                LegadoTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                LegadoTheme.colorScheme.onSecondaryContainer
+                                            },
+                                        )
+                                    }
+                                    voice.categoryKey.takeIf(String::isNotBlank)?.let {
+                                        VoiceTraitTag(
+                                            text = stringResource(fishVoiceCategoryLabel(it)),
+                                            container = LegadoTheme.colorScheme.tertiaryContainer,
+                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                    }
+                                    voice.languageLabel.takeIf(String::isNotBlank)?.let {
+                                        VoiceTraitTag(
+                                            text = it.take(6),
+                                            container = LegadoTheme.colorScheme.tertiaryContainer,
+                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                    }
+                                    voice.styleLabel.takeIf(String::isNotBlank)?.let {
+                                        VoiceTraitTag(
+                                            text = it,
+                                            container = LegadoTheme.colorScheme.surfaceVariant,
+                                            content = LegadoTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                        onClick = {
-                            when {
-                                state.voiceBatchMode ->
-                                    onIntent(CloudTtsIntent.ToggleVoiceSelection(voice.id))
+                            },
+                            // 第二行：池/用户标注等彩色小标签 + 引擎名弱色标签，横向滑动看全
+                            scrollableTags = {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp)
+                                        .horizontalScroll(rememberScrollState()),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    voice.secondaryTags.forEachIndexed { index, tag ->
+                                        // 五色轮换，与第一行风格块区分
+                                        val colors = listOf(
+                                            LegadoTheme.colorScheme.secondaryContainer to
+                                                LegadoTheme.colorScheme.onSecondaryContainer,
+                                            LegadoTheme.colorScheme.tertiaryContainer to
+                                                LegadoTheme.colorScheme.onTertiaryContainer,
+                                            LegadoTheme.colorScheme.primaryContainer to
+                                                LegadoTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        val color = colors[index % colors.size]
+                                        VoiceTraitTag(
+                                            text = tag,
+                                            container = color.first,
+                                            content = color.second,
+                                        )
+                                    }
+                                    voice.engineName.takeIf(String::isNotBlank)?.let {
+                                        VoiceTraitTag(
+                                            text = it,
+                                            container = LegadoTheme.colorScheme.surfaceVariant,
+                                            content = LegadoTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                if (state.voiceBatchMode) {
+                                    // 任何音色都能勾选：入池不限 managedBy
+                                    MediumTonalButton(
+                                        onClick = {
+                                            onIntent(CloudTtsIntent.ToggleVoiceSelection(voice.id))
+                                        },
+                                        selected = voice.id in state.selectedVoiceIds,
+                                        icon = Icons.Default.Check,
+                                        contentDescription =
+                                            stringResource(R.string.cloud_tts_batch_mode),
+                                    )
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        MediumTonalButton(
+                                            onClick = { onIntent(CloudTtsIntent.PreviewSavedVoice(voice.id)) },
+                                            onLongClick = { previewTextVoice = voice },
+                                            selected = state.previewingVoiceId == voice.id,
+                                            icon = Icons.Default.PlayArrow,
+                                            contentDescription = stringResource(R.string.voice_preview),
+                                        )
+                                        VoiceActionsMenu(voice, onIntent)
+                                    }
+                                }
+                            },
+                            onClick = {
+                                when {
+                                    state.voiceBatchMode ->
+                                        onIntent(CloudTtsIntent.ToggleVoiceSelection(voice.id))
 
-                                else -> onIntent(CloudTtsIntent.EditVoice(voice.id))
-                            }
-                        },
-                        onLongClick = if (state.voiceBatchMode) null else {
-                            { onIntent(CloudTtsIntent.ToggleDefaultNarratorVoice(voice.id)) }
-                        },
-                    )
+                                    else -> onIntent(CloudTtsIntent.EditVoice(voice.id))
+                                }
+                            },
+                            onLongClick = if (state.voiceBatchMode) null else {
+                                { onIntent(CloudTtsIntent.ToggleDefaultNarratorVoice(voice.id)) }
+                            },
+                        )
+                    }
                 }
                 if (state.excludedVoiceCount > 0) {
                     item {
@@ -817,11 +884,45 @@ fun CloudTtsScreen(
 
 @Composable
 private fun EngineSectionTitle(titleRes: Int) {
+    EngineSectionTitle(stringResource(titleRes))
+}
+
+@Composable
+private fun EngineSectionTitle(title: String) {
     AppText(
-        text = stringResource(titleRes),
+        text = title,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
         style = LegadoTheme.typography.labelMediumEmphasized
     )
+}
+
+/** 音色页分节筛选：空筛选=全部；[VOICE_CATEGORY_OTHER]=无目录分组；其余按目录分组键精确匹配。 */
+private fun matchesVoiceCategory(categoryKey: String, filter: String): Boolean = when {
+    filter.isEmpty() -> true
+    filter == VOICE_CATEGORY_OTHER -> categoryKey.isEmpty()
+    else -> categoryKey == filter
+}
+
+/** 音色按引擎目录 16 类分节（顺序同添加弹窗）；无目录分组（系统/HTTP/其他引擎音色）排最后。 */
+private fun voiceRowsByCategory(
+    voices: List<CloudTtsVoiceItemUi>,
+): List<Pair<String, CloudTtsVoiceItemUi?>> {
+    val byCategory = voices.groupBy { it.categoryKey }
+    return buildList {
+        io.legado.app.domain.model.readaloud.FishAudioVoiceCategory.entries.forEach { category ->
+            val rows = byCategory[category.key] ?: return@forEach
+            add(category.key to null)
+            rows.forEach { add(category.key to it) }
+        }
+        val known = io.legado.app.domain.model.readaloud.FishAudioVoiceCategory.entries
+            .mapTo(mutableSetOf()) { it.key }
+        val others = byCategory[""].orEmpty() +
+            byCategory.filterKeys { it.isNotEmpty() && it !in known }.values.flatten()
+        if (others.isNotEmpty()) {
+            add(VOICE_CATEGORY_OTHER to null)
+            others.forEach { add(VOICE_CATEGORY_OTHER to it) }
+        }
+    }
 }
 
 @Composable

@@ -20,4 +20,6 @@ data class CloudTtsVoiceConfig(
     @SerializedName("volume") val volume: Float = 1f,
     @SerializedName("format") val format: String = "mp3",
     @SerializedName("sampleRate") val sampleRate: Int? = null,
+    /** 引擎目录的展示分组键（如 Fish Audio 的 middle_female）；只用于音色页分节，不参与自动选声。 */
+    @SerializedName("categoryKey") val categoryKey: String = "",
 )

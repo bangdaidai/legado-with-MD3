@@ -3437,6 +3437,11 @@
     <string name="cloud_tts_preview_playback_failed">试听播放失败</string>
     <string name="cloud_tts_add_engine">添加云引擎</string>
     <string name="cloud_tts_add_voice">添加音色预设</string>
+    <string name="cloud_tts_default_engine_marker">默认引擎</string>
+    <string name="cloud_tts_set_default_engine">设为默认引擎</string>
+    <string name="cloud_tts_no_engine_voices">该引擎暂无已保存音色</string>
+    <string name="cloud_tts_set_default_narrator">设为默认旁白</string>
+    <string name="cloud_tts_clear_default_narrator">取消默认旁白</string>
     <string name="cloud_tts_voices_tab">音色</string>
     <string name="cloud_tts_engines_tab">引擎</string>
     <string name="cloud_tts_choose_engine">选择引擎并添加音色</string>

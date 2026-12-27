@@ -1,6 +1,8 @@
 package io.legado.app.help.readaloud.cast
 
 import io.legado.app.data.entities.VoicePoolEntity
+import io.legado.app.domain.model.readaloud.FishAudioVoiceCategory
+import io.legado.app.help.readaloud.ReadAloudVoiceTraits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -76,5 +78,34 @@ class VoicePoolClassificationTest {
             ageBand = "",
         )
         assertNull(VoicePoolStore.poolClassificationOf(pool))
+    }
+
+    @Test
+    fun `fish audio catalog categories map to default pool classifications`() {
+        val male = ReadAloudVoiceTraits.GENDER_MALE
+        val female = ReadAloudVoiceTraits.GENDER_FEMALE
+        val child = VoicePoolEntity.VOICE_POOL_AGE_CHILD
+        val teen = VoicePoolEntity.VOICE_POOL_AGE_TEEN
+        val young = VoicePoolEntity.VOICE_POOL_AGE_YOUNG_ADULT
+        val adult = VoicePoolEntity.VOICE_POOL_AGE_ADULT
+        val elderly = VoicePoolEntity.VOICE_POOL_AGE_ELDERLY
+        val unknown = VoicePoolEntity.VOICE_POOL_AGE_UNKNOWN
+
+        assertEquals(male to child, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.BOY.key))
+        assertEquals(female to child, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.GIRL.key))
+        assertEquals(male to teen, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.TEEN_MALE.key))
+        assertEquals(female to teen, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.TEEN_FEMALE.key))
+        assertEquals(male to young, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.YOUNG_MALE.key))
+        assertEquals(female to young, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.YOUNG_FEMALE.key))
+        assertEquals(male to adult, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.MIDDLE_MALE.key))
+        assertEquals(female to adult, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.MIDDLE_FEMALE.key))
+        assertEquals(male to elderly, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.OLDER_MALE.key))
+        assertEquals(female to elderly, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.OLDER_FEMALE.key))
+        assertEquals(male to unknown, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.NARRATOR_MALE.key))
+        assertEquals(female to unknown, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.NARRATOR_FEMALE.key))
+        assertEquals(male to unknown, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.OTHER_MALE.key))
+        assertEquals(female to unknown, VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.OTHER_FEMALE.key))
+        assertNull(VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.SYSTEM.key))
+        assertNull(VoicePoolStore.categoryToPoolClassification(FishAudioVoiceCategory.UNSPECIFIED.key))
     }
 }
