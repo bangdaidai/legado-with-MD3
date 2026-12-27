@@ -863,6 +863,7 @@ fun MainScreen(
                                         PrefClickEvent.OpenDictRule -> onNavigateToDictRule()
                                         PrefClickEvent.OpenTxtTocRule -> onNavigateToTxtTocRule()
                                         PrefClickEvent.OpenAllBookmark -> onNavigateToAllBookmark()
+                                        PrefClickEvent.OpenBackupSettings -> onNavigateToBackupSettings()
                                         else -> onIntent(MainUiIntent.HandlePreferenceClick(event))
                                     }
                                 }

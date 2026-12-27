@@ -95,7 +95,7 @@ class MangaConfigScreenTest {
             if (manga) MangaConfigScreen(MangaConfigUiState(), {}, { manga = false }, {}, {})
             else ConfigNavScreen(onBackClick = {}, onNavigateToOther = {}, onNavigateToRead = {},
                 onNavigateToManga = { manga = true }, onNavigateToReadAloud = {}, onNavigateToCover = {},
-                onNavigateToTheme = {}, onNavigateToBackup = {}, onNavigateToAi = {}, onNavigateToDownloadCache = {},
+                onNavigateToTheme = {}, onNavigateToAi = {}, onNavigateToDownloadCache = {},
                 onNavigateToTranslation = {}, onNavigateToLab = {}, onNavigateToPrivate = {}, onNavigateToBubble = {},
                 onSearchSettings = { searched = true })
         } } }

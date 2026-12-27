@@ -31,7 +31,6 @@ fun ConfigNavScreen(
     onNavigateToReadAloud: () -> Unit,
     onNavigateToCover: () -> Unit,
     onNavigateToTheme: () -> Unit,
-    onNavigateToBackup: () -> Unit,
     onNavigateToAi: () -> Unit,
     onNavigateToDownloadCache: () -> Unit,
     onNavigateToTranslation: () -> Unit,
@@ -105,10 +104,6 @@ fun ConfigNavScreen(
                     ClickableSettingItem(
                         title = stringResource(R.string.download_cache_config),
                         onClick = onNavigateToDownloadCache
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.backup_restore),
-                        onClick = onNavigateToBackup
                     )
                     ClickableSettingItem(
                         title = stringResource(R.string.ai_config),

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -244,20 +245,8 @@ fun MyScreen(
             }
 
             SplicedColumnGroup(
-                title = stringResource(R.string.other)
+                title = stringResource(R.string.reading_data)
             ) {
-                ClickableSettingItem(
-                    title = stringResource(R.string.ai_chat),
-                    imageVector = AppIcons.leadingOrNull(Icons.Default.AutoAwesome),
-                    onClick = onNavigateToChat
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.setting),
-                    imageVector = AppIcons.leadingOrNull(Icons.Default.Settings),
-                    onClick = {
-                        onOpenSettings()
-                    }
-                )
                 ClickableSettingItem(
                     title = stringResource(R.string.bookmark),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Bookmark),
@@ -286,6 +275,28 @@ fun MyScreen(
                     title = stringResource(R.string.share_card_template),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Share),
                     onClick = { onNavigate(PrefClickEvent.OpenShareCardManage) }
+                )
+            }
+
+            SplicedColumnGroup(
+                title = stringResource(R.string.other)
+            ) {
+                ClickableSettingItem(
+                    title = stringResource(R.string.ai_chat),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.AutoAwesome),
+                    onClick = onNavigateToChat
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.setting),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Settings),
+                    onClick = {
+                        onOpenSettings()
+                    }
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.backup_restore),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Save),
+                    onClick = { onNavigate(PrefClickEvent.OpenBackupSettings) }
                 )
                 ClickableSettingItem(
                     title = stringResource(R.string.cache_management),

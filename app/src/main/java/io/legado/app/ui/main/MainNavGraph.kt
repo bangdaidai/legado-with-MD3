@@ -745,7 +745,6 @@ onNavigateToAuthorManagement = {
             onNavigateToReadAloud = { pushRoute(MainRouteMultiRoleRule) },
             onNavigateToCover = { pushRoute(MainRouteSettingsCover) },
             onNavigateToTheme = { pushRoute(MainRouteSettingsTheme) },
-            onNavigateToBackup = { pushRoute(MainRouteSettingsBackup) },
             onNavigateToAi = { pushRoute(MainRouteSettingsAi) },
             onNavigateToDownloadCache = { pushRoute(MainRouteSettingsDownloadCache) },
             onNavigateToTranslation = { pushRoute(MainRouteSettingsTranslation) },
@@ -2562,6 +2561,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                         PrefClickEvent.OpenDictRule -> onNavigateToRoute(MainRouteDictRule)
                         PrefClickEvent.OpenTxtTocRule -> onNavigateToRoute(MainRouteTxtTocRule())
                         PrefClickEvent.OpenAllBookmark -> onNavigateToRoute(MainRouteAllBookmark)
+                        PrefClickEvent.OpenBackupSettings -> onNavigateToRoute(MainRouteSettingsBackup)
                         PrefClickEvent.OpenAuthorManagement ->
                             onNavigateToRoute(MainRouteAuthorManagement)
                         PrefClickEvent.OpenReadingMemoryList ->
