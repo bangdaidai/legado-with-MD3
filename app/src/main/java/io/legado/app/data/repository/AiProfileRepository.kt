@@ -188,7 +188,19 @@ class AiProfileRepository(
                 modelId = availableModel.id,
                 contextWindow = availableModel.contextWindow.takeIf { it > 0 } ?: existingModel?.contextWindow ?: 0,
                 maxOutputTokens = availableModel.maxOutputTokens.takeIf { it > 0 } ?: existingModel?.maxOutputTokens ?: 0,
-                capabilities = existingModel?.capabilities ?: mergeCapabilities(null, availableModel.id),
+                capabilities = when {
+                    existingModel == null -> mergeCapabilities(
+                        null,
+                        availableModel.id,
+                        availableModel.capabilities,
+                    )
+                    availableModel.capabilities.isNotEmpty() -> mergeCapabilities(
+                        existingModel.capabilities,
+                        availableModel.id,
+                        availableModel.capabilities,
+                    )
+                    else -> existingModel.capabilities
+                },
                 defaultParamsJson = existingModel?.defaultParamsJson ?: GSON.toJson(
                     AiGenerationParams(reasoningLevel = AiReasoningLevel.MEDIUM)
                 ),
@@ -570,8 +582,12 @@ class AiProfileRepository(
     private fun Map<String, String>.toHeadersJson(): String? =
         takeIf { it.isNotEmpty() }?.let { GSON.toJson(it) }
 
-    private fun mergeCapabilities(existing: String?, modelId: String): String {
-        return (existing.orEmpty().split(',') + AiModelRegistry.inferCapabilities(modelId))
+    private fun mergeCapabilities(
+        existing: String?,
+        modelId: String,
+        extraCapabilities: Collection<String> = emptyList(),
+    ): String {
+        return (existing.orEmpty().split(',') + AiModelRegistry.inferCapabilities(modelId) + extraCapabilities)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()

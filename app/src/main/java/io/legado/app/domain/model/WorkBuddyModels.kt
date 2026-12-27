@@ -58,6 +58,13 @@ data class WorkBuddyModel(
     val creditMultiplier: String? = null,
 )
 
+/** 与 NG 的 WorkBuddy 模型一致：对话模型支持工具与流式，接口声明支持推理时再开启推理。 */
+fun WorkBuddyModel.capabilities(): Set<String> = buildSet {
+    add(AiCapability.TOOLS)
+    add(AiCapability.STREAMING)
+    if (supportsReasoning) add(AiCapability.REASONING)
+}
+
 /** 调度器据此区分「当天停止自动执行」和「等待下一次重试」。 */
 enum class WorkBuddyFailureKind { AUTH_REQUIRED, RETRYABLE, PERMANENT }
 

@@ -1,16 +1,24 @@
 package io.legado.app.data.repository.ai
 
+import com.google.gson.JsonParser
 import io.legado.app.data.repository.workbuddy.WORK_BUDDY_CHAT_PATH
+import io.legado.app.data.repository.workbuddy.workBuddyClient
+import io.legado.app.data.repository.workbuddy.workBuddyJsonCode
 import io.legado.app.domain.gateway.AiStreamEvent
 import io.legado.app.domain.gateway.WorkBuddyGateway
 import io.legado.app.domain.model.AiAvailableModel
 import io.legado.app.domain.model.AiCallTrace
+import io.legado.app.domain.model.AiCapability
 import io.legado.app.domain.model.AiGenerateRequest
 import io.legado.app.domain.model.AiGenerateResponse
 import io.legado.app.domain.model.AiHttpException
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiProviderConfig
+import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.domain.model.NoOpTrace
+import io.legado.app.domain.model.WorkBuddyException
+import io.legado.app.domain.model.WorkBuddyFailureKind
+import io.legado.app.domain.model.capabilities
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
@@ -51,6 +59,7 @@ class WorkBuddyChatHandler(
                     name = it.name,
                     contextWindow = it.contextWindow ?: 0,
                     maxOutputTokens = it.maxOutputTokens ?: 0,
+                    capabilities = it.capabilities(),
                 )
             }
         }
@@ -66,14 +75,14 @@ class WorkBuddyChatHandler(
         val credentials = workBuddyGateway.credentials()
         trace.mark("已发送请求")
         suspend fun send(token: String): Pair<StrResponse, AiGenerateResponse?> {
-            val response = request.httpClient().newCallStrResponse {
+            val response = workBuddyClient(request.httpClient()).newCallStrResponse {
                 url(chatUrl(provider))
                 postJson(GSON.toJson(body))
                 addHeaders(
                     provider.aiRequestHeaders(
                         sessionId = request.sessionId,
                         protocolHeaders = credentials.headers + ("Authorization" to "Bearer $token") +
-                            ("Content-Type" to "application/json"),
+                            ("Content-Type" to "application/json") + ("Accept" to "application/json"),
                     )
                 )
             }
@@ -82,6 +91,18 @@ class WorkBuddyChatHandler(
                 val exception = AiHttpException(response.code(), response.message(), response.body)
                 response.raw.close()
                 throw exception
+            }
+            val root = runCatching {
+                JsonParser.parseString(response.body.orEmpty()).asJsonObject
+            }.getOrNull()
+            val code = root?.let(::workBuddyJsonCode)
+            if (code != null && code != 0) {
+                response.raw.close()
+                throw WorkBuddyException(
+                    "WorkBuddy 请求被拒绝 (#$code)",
+                    WorkBuddyFailureKind.PERMANENT,
+                    providerCode = code,
+                )
             }
             val json = GSON.fromJson(response.body, OpenAiChatResponse::class.java)
             val choice = json?.choices?.firstOrNull()
@@ -123,14 +144,15 @@ class WorkBuddyChatHandler(
         val credentials = workBuddyGateway.credentials()
         trace.mark("已发送请求")
         suspend fun connect(token: String): okhttp3.Response =
-            request.httpClient().newCallResponse {
+            workBuddyClient(request.httpClient()).newCallResponse {
                 url(chatUrl(provider))
                 postJson(GSON.toJson(body))
                 addHeaders(
                     provider.aiRequestHeaders(
                         sessionId = request.sessionId,
                         protocolHeaders = credentials.headers + ("Authorization" to "Bearer $token") +
-                            ("Content-Type" to "application/json"),
+                            ("Content-Type" to "application/json") +
+                            ("Accept" to "text/event-stream, application/json"),
                     )
                 )
             }.also { response ->
@@ -156,6 +178,13 @@ class WorkBuddyChatHandler(
         try {
             response.readSseData { data ->
                 val root = data.toJsonObject() ?: return@readSseData
+                workBuddyJsonCode(root)?.takeIf { it != 0 }?.let { code ->
+                    throw WorkBuddyException(
+                        "WorkBuddy 请求被拒绝 (#$code)",
+                        WorkBuddyFailureKind.PERMANENT,
+                        providerCode = code,
+                    )
+                }
                 root.extractApiErrorMessage()?.let { throw Exception(it) }
                 runCatching {
                     val chunk = GSON.fromJson(data, OpenAiChatStreamChunk::class.java)
@@ -199,14 +228,30 @@ class WorkBuddyChatHandler(
             params.temperature?.let { this["temperature"] = it }
             params.maxOutputTokens?.let { this["max_tokens"] = it }
             params.topP?.let { this["top_p"] = it }
-            if (hasReasoningCapability(request.model.capabilities)) {
-                params.reasoningLevel.effortFor(request.model.provider)?.let {
-                    this["reasoning_effort"] = it
-                }
-            }
-            applyThinkingSwitch(request.model.provider, params.reasoningLevel)
-            applyGenericReasoningOff(request.model.provider, request.model.modelId, params.reasoningLevel)
+            applyWorkBuddyReasoning(request)
         }
+    }
+
+    /** 对齐 NG 的 WorkBuddy 推理预设：thinking.type 开关，强度档位走 reasoning_effort。 */
+    private fun MutableMap<String, Any?>.applyWorkBuddyReasoning(request: AiGenerateRequest) {
+        val normalizedId = request.model.modelId.lowercase().replace("-", "")
+        val reasoningCapable = AiCapability.REASONING in request.model.capabilities ||
+            normalizedId in workBuddyThinkingModelIds
+        if (!reasoningCapable) return
+        val level = request.params.reasoningLevel
+        this["thinking"] = mapOf(
+            "type" to if (level == AiReasoningLevel.OFF) "disabled" else "enabled",
+        )
+        if (level in AiReasoningLevel.modelConfigEntries) {
+            this["reasoning_effort"] = level.effort
+        }
+    }
+
+    private companion object {
+        /** NG 中启用 thinking 预设的 WorkBuddy 模型（去掉连字符后匹配）。 */
+        val workBuddyThinkingModelIds = setOf(
+            "hy4", "hy4std", "hy4flash", "hy4flashfree", "deepseekv4.1flash",
+        )
     }
 
     private fun chatUrl(provider: AiProviderConfig): String {

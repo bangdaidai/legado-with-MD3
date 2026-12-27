@@ -1,10 +1,15 @@
 package io.legado.app.data.repository.workbuddy
 
 import com.google.gson.JsonParser
+import io.legado.app.domain.model.AiCapability
 import io.legado.app.domain.model.WorkBuddyCheckInStatus
+import io.legado.app.domain.model.WorkBuddyException
+import io.legado.app.domain.model.WorkBuddyFailureKind
+import io.legado.app.domain.model.capabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class WorkBuddyParsersTest {
@@ -31,6 +36,21 @@ class WorkBuddyParsersTest {
         assertTrue(models.single().supportsReasoning)
         assertEquals("0.50", models.single().creditMultiplier)
         assertEquals(8192, models.single().maxOutputTokens)
+        assertEquals(
+            setOf(AiCapability.TOOLS, AiCapability.STREAMING, AiCapability.REASONING),
+            models.single().capabilities(),
+        )
+    }
+
+    @Test
+    fun `rejected business code carries provider code and is permanent`() {
+        try {
+            JsonParser.parseString("""{"code":12153,"msg":"expired"}""").asJsonObject.workBuddyData()
+            fail("Expected WorkBuddyException")
+        } catch (error: WorkBuddyException) {
+            assertEquals(WorkBuddyFailureKind.PERMANENT, error.kind)
+            assertEquals(12153, error.providerCode)
+        }
     }
 
     @Test

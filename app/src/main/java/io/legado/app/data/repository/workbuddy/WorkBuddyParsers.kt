@@ -26,17 +26,19 @@ fun workBuddyJsonCode(root: JsonObject): Int? =
     root.longOrNull("code")?.takeIf { it in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() }?.toInt()
 
 fun JsonObject.workBuddyData(): JsonObject {
-    val code = workBuddyJsonCode(this) ?: throw WorkBuddyException("WorkBuddy 响应格式异常")
+    val code = workBuddyJsonCode(this) ?: throw invalidResponse()
     if (code != 0) {
         throw WorkBuddyException(
             "WorkBuddy 请求被拒绝 (#$code)",
-            kind = if (code == 11217 || code == 12153) WorkBuddyFailureKind.RETRYABLE
-            else WorkBuddyFailureKind.PERMANENT,
+            kind = WorkBuddyFailureKind.PERMANENT,
             providerCode = code,
         )
     }
-    return objectOrNull("data") ?: throw WorkBuddyException("WorkBuddy 响应缺少 data")
+    return objectOrNull("data") ?: throw invalidResponse()
 }
+
+private fun invalidResponse(message: String = "WorkBuddy 响应格式异常") =
+    WorkBuddyException(message, WorkBuddyFailureKind.RETRYABLE)
 
 internal fun JsonObject.objectOrNull(key: String): JsonObject? =
     get(key)?.takeIf { it.isJsonObject }?.asJsonObject
@@ -71,12 +73,12 @@ internal fun isWorkBuddyHost(host: String) =
 /** 只接受 cli agent 提供的、可用于对话的在线模型。 */
 internal fun parseWorkBuddyModels(data: JsonObject): List<WorkBuddyModel> {
     val agent = data.arrayOrNull("agents")?.filterIsInstance<JsonObject>()
-        ?.firstOrNull { it.stringOrNull("name") == "cli" } ?: error("WorkBuddy 模型列表缺少 cli agent")
+        ?.firstOrNull { it.stringOrNull("name") == "cli" } ?: throw invalidResponse()
     val offeredIds = agent.arrayOrNull("models")?.mapNotNull {
         it.takeIf { entry -> entry.isJsonPrimitive && entry.asJsonPrimitive.isString }?.asString
-    }?.distinct() ?: error("WorkBuddy 模型列表为空")
+    }?.distinct() ?: throw invalidResponse()
     val details = data.arrayOrNull("models")?.filterIsInstance<JsonObject>()
-        ?.associateBy { it.stringOrNull("id") } ?: error("WorkBuddy 模型详情缺失")
+        ?.associateBy { it.stringOrNull("id") } ?: throw invalidResponse()
     val models = offeredIds.mapNotNull { id ->
         val item = details[id] ?: return@mapNotNull null
         val disabled = item.get("disabled")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
@@ -99,7 +101,9 @@ internal fun parseWorkBuddyModels(data: JsonObject): List<WorkBuddyModel> {
             creditMultiplier = item.stringOrNull("credits")?.let(::parseCreditMultiplier),
         )
     }
-    require(models.isNotEmpty()) { "WorkBuddy 无可用对话模型" }
+    if (models.isEmpty()) {
+        throw WorkBuddyException("WorkBuddy 无可用对话模型", WorkBuddyFailureKind.PERMANENT)
+    }
     return models
 }
 
@@ -125,20 +129,20 @@ internal fun workBuddyCreditsPayload(nowSeconds: Long): JsonObject {
 }
 
 internal fun parseWorkBuddyCredits(data: JsonObject): WorkBuddyCredits {
-    val response = data.objectOrNull("Response") ?: error("WorkBuddy 积分响应格式异常")
-    if (response.objectOrNull("Error") != null) error("WorkBuddy 积分服务返回错误")
-    val payload = response.objectOrNull("Data") ?: error("WorkBuddy 积分响应缺少 Data")
-    val accounts = payload.arrayOrNull("Accounts") ?: error("WorkBuddy 积分响应缺少 Accounts")
-    require(accounts.size() < 100 && (payload.longOrNull("TotalCount") ?: 0L) <= accounts.size()) {
-        "WorkBuddy 积分分页超出上限，拒绝按部分结果计算余额"
+    val response = data.objectOrNull("Response") ?: throw invalidResponse()
+    if (response.objectOrNull("Error") != null) throw invalidResponse("WorkBuddy 积分服务返回错误")
+    val payload = response.objectOrNull("Data") ?: throw invalidResponse()
+    val accounts = payload.arrayOrNull("Accounts") ?: throw invalidResponse()
+    if (accounts.size() >= 100 || (payload.longOrNull("TotalCount") ?: 0L) > accounts.size()) {
+        throw invalidResponse("WorkBuddy 积分分页超出上限，拒绝按部分结果计算余额")
     }
     var remaining = 0L
     var total = 0L
     accounts.forEach { item ->
-        val pack = item.takeIf { it.isJsonObject }?.asJsonObject ?: error("WorkBuddy 积分包格式异常")
+        val pack = item.takeIf { it.isJsonObject }?.asJsonObject ?: throw invalidResponse()
         val cycleSize = pack.longOrNull("CycleCapacitySize")?.takeIf { it > 0 }
         val size = cycleSize ?: pack.longOrNull("CapacitySize")?.takeIf { it >= 0 }
-            ?: error("WorkBuddy 积分包容量缺失")
+            ?: throw invalidResponse()
         val available = if (cycleSize != null) {
             val cycleRemaining = pack.longOrNull("CycleCapacityRemain")
             val cycleUsed = pack.longOrNull("CycleCapacityUsed")?.takeIf { it >= 0 }
@@ -146,9 +150,9 @@ internal fun parseWorkBuddyCredits(data: JsonObject): WorkBuddyCredits {
             listOfNotNull(cycleRemaining, afterUse).minOrNull()
         } else {
             pack.longOrNull("CapacityRemain")
-        } ?: error("WorkBuddy 积分包余量缺失")
+        } ?: throw invalidResponse()
         val balance = available.coerceIn(0L, size)
-        check(Long.MAX_VALUE - total >= size)
+        if (Long.MAX_VALUE - total < size) throw invalidResponse()
         remaining += balance
         total += size
     }
@@ -157,14 +161,14 @@ internal fun parseWorkBuddyCredits(data: JsonObject): WorkBuddyCredits {
 
 internal fun parseWorkBuddyCheckIn(data: JsonObject): WorkBuddyCheckIn {
     val active = data.get("active")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
-        ?: error("WorkBuddy 签到活动状态缺失")
+        ?: throw invalidResponse()
     val status = if (!active) WorkBuddyCheckInStatus.UNAVAILABLE
     else when (data.get("today_checked_in")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean) {
         true -> WorkBuddyCheckInStatus.CLAIMED
         false -> if (data.longOrNull("today_credit")?.let { it <= 0 } == true) {
             WorkBuddyCheckInStatus.UNAVAILABLE
         } else WorkBuddyCheckInStatus.AVAILABLE
-        null -> error("WorkBuddy 今日签到状态缺失")
+        null -> throw invalidResponse()
     }
     return WorkBuddyCheckIn(
         status = status,

@@ -12,7 +12,6 @@ import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.WorkBuddyModel
 import io.legado.app.help.http.await
 import io.legado.app.help.http.hasUserInfo
-import io.legado.app.help.http.okHttpClient
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.NonCancellable
@@ -51,7 +50,7 @@ private const val INVALID_REFRESH_CODE = 12153
 /** WorkBuddy OAuth 登录、令牌刷新、模型目录与个人账号签到。 */
 internal class WorkBuddySessions(
     private val storage: WorkBuddyAccountStorage,
-    private val clientForTimeout: (Int) -> OkHttpClient = { baseClient },
+    private val clientForTimeout: (Int) -> OkHttpClient = ::workBuddyTimeoutClient,
 ) {
     private val accountLock = Mutex()
     private val checkInLock = Mutex()
@@ -171,6 +170,7 @@ internal class WorkBuddySessions(
 
     suspend fun queryCredits(id: String?): WorkBuddyCredits =
         withAccount(id, retryUnauthorized = false) { credentials ->
+            requirePersonalCredits(credentials)
             val request = workBuddyJsonRequest(WORK_BUDDY_CREDITS_URL)
                 .workBuddyAuthorization(credentials)
                 .post(jsonBody(workBuddyCreditsPayload(nowSeconds())))
@@ -205,6 +205,7 @@ internal class WorkBuddySessions(
     }
 
     private suspend fun checkInStatus(credentials: WorkBuddyCredentials): WorkBuddyCheckIn {
+        requirePersonalCredits(credentials)
         val request = workBuddyRequest(WORK_BUDDY_CHECK_IN_STATUS_PATH)
             .workBuddyAuthorization(credentials)
             .post(jsonBody(JsonObject()))
@@ -273,16 +274,29 @@ internal class WorkBuddySessions(
 private fun WorkBuddyAccount.credentials(): WorkBuddyCredentials =
     WorkBuddyCredentials(accessToken, uid, enterpriseId, domain)
 
+private fun requirePersonalCredits(credentials: WorkBuddyCredentials) {
+    if (credentials.enterpriseId != null) {
+        throw WorkBuddyException("仅个人账号支持查询积分与签到", WorkBuddyFailureKind.PERMANENT)
+    }
+}
+
 private fun invalidResponse() = WorkBuddyException("WorkBuddy 响应格式异常", WorkBuddyFailureKind.RETRYABLE)
 
 private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
 
-private val baseClient: OkHttpClient by lazy {
-    okHttpClient.newBuilder()
-        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+/**
+ * WorkBuddy 登录与账号请求专用客户端：平台默认 TLS 信任，不挂全局缓存/Cookie/Cronet 拦截器，
+ * 与 NG 的 aiHttpClient 一致；重定向与重试由 [workBuddyClient] 关闭。
+ */
+private val workBuddyBaseClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+
+private fun workBuddyTimeoutClient(timeoutSeconds: Int): OkHttpClient {
+    val timeout = timeoutSeconds.toLong().coerceIn(5L, 600L)
+    return workBuddyBaseClient.newBuilder()
+        .connectTimeout(timeout, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(timeout, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(timeout, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(timeout, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 }
 
@@ -292,7 +306,6 @@ internal fun workBuddyClient(client: OkHttpClient): OkHttpClient = client.newBui
 internal fun workBuddyJsonRequest(url: String): Request.Builder = Request.Builder().url(url)
     .header("User-Agent", "Legado/Android")
     .header("Accept", "application/json")
-    .header("Content-Type", "application/json")
 
 internal fun workBuddyRequest(path: String): Request.Builder = workBuddyJsonRequest(WORK_BUDDY_API + path)
 

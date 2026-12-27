@@ -10,6 +10,7 @@ import io.legado.app.domain.model.AiAvailableModel
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiProviderDraft
 import io.legado.app.domain.model.WorkBuddyCheckInStatus
+import io.legado.app.domain.model.capabilities
 import io.legado.app.help.ai.WorkBuddyScheduledTasks
 import splitties.init.appCtx
 import kotlinx.collections.immutable.toImmutableList
@@ -79,9 +80,16 @@ class WorkBuddyViewModel(
             gateway.signIn(expectedAccountId) { url ->
                 _effects.tryEmit(WorkBuddyEffect.OpenBrowser(url))
             }
-            syncProvider()
+            // 对齐 NG：登录成功与模型拉取分开提示，拉模型失败不掩盖已保存的账号。
             _effects.emit(WorkBuddyEffect.ShowSuccess(R.string.workbuddy_sign_in_ok))
             refresh()
+            runCatching { syncProvider() }.onFailure { error ->
+                _effects.emit(
+                    WorkBuddyEffect.ShowError(
+                        error.message ?: appCtx.getString(R.string.workbuddy_operation_failed)
+                    )
+                )
+            }
         } catch (error: Exception) {
             _effects.emit(WorkBuddyEffect.ShowError(error.message ?: appCtx.getString(R.string.workbuddy_operation_failed)))
         } finally {
@@ -141,6 +149,7 @@ class WorkBuddyViewModel(
                 name = it.name,
                 contextWindow = it.contextWindow ?: 0,
                 maxOutputTokens = it.maxOutputTokens ?: 0,
+                capabilities = it.capabilities(),
             )
         }
         val saved = aiProfileGateway.importProviderModels(WORK_BUDDY_PROVIDER_ID, models)

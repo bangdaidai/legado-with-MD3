@@ -74,11 +74,8 @@ class WorkBuddyScheduledTasks(
             throw cancelled
         } catch (error: WorkBuddyException) {
             val outcome = when (error.kind) {
-                WorkBuddyFailureKind.AUTH_REQUIRED -> TaskOutcome.FAILURE
+                WorkBuddyFailureKind.AUTH_REQUIRED, WorkBuddyFailureKind.PERMANENT -> TaskOutcome.FAILURE
                 WorkBuddyFailureKind.RETRYABLE -> TaskOutcome.RETRYABLE_FAILURE
-                WorkBuddyFailureKind.PERMANENT ->
-                    if (error.status == 401 || error.status == 403) TaskOutcome.FAILURE
-                    else TaskOutcome.RETRYABLE_FAILURE
             }
             TaskResult(outcome)
         } catch (_: IOException) {

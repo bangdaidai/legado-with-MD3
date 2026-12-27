@@ -659,7 +659,8 @@ data class AiAvailableModel(
     val id: String,
     val name: String = id,
     val contextWindow: Int = 0,
-    val maxOutputTokens: Int = 0
+    val maxOutputTokens: Int = 0,
+    val capabilities: Set<String> = emptySet()
 )
 
 @Keep
