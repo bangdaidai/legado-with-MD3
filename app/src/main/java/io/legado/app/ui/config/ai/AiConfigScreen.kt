@@ -44,6 +44,7 @@ fun AiConfigRouteScreen(
     onNavigateToAiLog: () -> Unit,
     onNavigateToWorkBuddy: () -> Unit,
     onNavigateToAiServices: () -> Unit,
+    onNavigateToScheduledTasks: () -> Unit,
     viewModel: AiConfigViewModel = koinViewModel()
 ) {
     AiConfigScreen(
@@ -59,7 +60,8 @@ fun AiConfigRouteScreen(
         onNavigateToAiWebSearch = onNavigateToAiWebSearch,
         onNavigateToAiLog = onNavigateToAiLog,
         onNavigateToWorkBuddy = onNavigateToWorkBuddy,
-        onNavigateToAiServices = onNavigateToAiServices
+        onNavigateToAiServices = onNavigateToAiServices,
+        onNavigateToScheduledTasks = onNavigateToScheduledTasks
     )
 }
 
@@ -78,7 +80,8 @@ fun AiConfigScreen(
     onNavigateToAiWebSearch: () -> Unit,
     onNavigateToAiLog: () -> Unit,
     onNavigateToWorkBuddy: () -> Unit,
-    onNavigateToAiServices: () -> Unit
+    onNavigateToAiServices: () -> Unit,
+    onNavigateToScheduledTasks: () -> Unit
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -166,6 +169,10 @@ fun AiConfigScreen(
                         title = stringResource(R.string.ai_prompt_config),
                         description = stringResource(R.string.ai_prompt_config_desc),
                         onClick = onNavigateToAiPrompt
+                    )
+                    ClickableSettingItem(
+                        title = stringResource(R.string.scheduled_tasks_title),
+                        onClick = onNavigateToScheduledTasks
                     )
                 }
             }

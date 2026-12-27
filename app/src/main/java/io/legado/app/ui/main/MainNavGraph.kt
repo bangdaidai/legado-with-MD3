@@ -715,9 +715,6 @@ fun MainActivity.mainEntryProvider(
             onNavigateToAllBookmark = {
                 onNavigateToRoute(MainRouteAllBookmark)
             },
-            onNavigateToScheduledTasks = {
-                onNavigateToRoute(MainRouteScheduledTasks)
-            },
             onNavigateToAbout = {
                 onNavigateToRoute(MainRouteAbout)
             },
@@ -2531,6 +2528,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                 onNavigateToAiLog = { pushRoute(MainRouteSettingsAiLog) },
                 onNavigateToWorkBuddy = { pushRoute(MainRouteWorkBuddy) },
                 onNavigateToAiServices = { pushRoute(MainRouteAiServices) },
+                onNavigateToScheduledTasks = { pushRoute(MainRouteScheduledTasks) },
             )
         }
         SettingsSearchPage.Translation -> {
@@ -2573,7 +2571,6 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                         PrefClickEvent.OpenTagManagement ->
                             onNavigateToRoute(MainRouteTagManagement)
                         PrefClickEvent.OpenAbout -> onNavigateToRoute(MainRouteAbout)
-                        PrefClickEvent.OpenScheduledTasks -> onNavigateToRoute(MainRouteScheduledTasks)
                         is PrefClickEvent.OpenUrl -> context.startActivity(
                             Intent(Intent.ACTION_VIEW, event.url.toUri())
                         )

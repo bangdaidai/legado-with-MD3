@@ -39,7 +39,6 @@ sealed class PrefClickEvent {
     object OpenDictRule : PrefClickEvent()
     object OpenAllBookmark : PrefClickEvent()
     object OpenAbout : PrefClickEvent()
-    object OpenScheduledTasks : PrefClickEvent()
     object ToggleWebService : PrefClickEvent()
     object ExitApp : PrefClickEvent()
 }
