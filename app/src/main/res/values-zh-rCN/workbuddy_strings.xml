@@ -20,6 +20,9 @@
     <string name="workbuddy_select_account">切换账号</string>
     <string name="workbuddy_auth_failed">WorkBuddy 授权失败：%1$s</string>
     <string name="workbuddy_provider_ready">已配置 WorkBuddy 服务商</string>
+    <string name="workbuddy_models">模型</string>
+    <string name="workbuddy_model_saved">WorkBuddy 模型已保存</string>
+    <string name="workbuddy_model_deleted">WorkBuddy 模型已删除</string>
     <string name="workbuddy_claim_success">领取成功 +%1$s 积分</string>
     <string name="workbuddy_sign_in_ok">WorkBuddy 登录成功</string>
     <string name="workbuddy_operation_failed">WorkBuddy 操作失败</string>

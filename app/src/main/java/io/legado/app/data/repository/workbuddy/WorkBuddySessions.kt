@@ -303,8 +303,32 @@ private fun workBuddyTimeoutClient(timeoutSeconds: Int): OkHttpClient {
 internal fun workBuddyClient(client: OkHttpClient): OkHttpClient = client.newBuilder()
     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
 
+/**
+ * 对话/流式请求专用客户端：从干净的基础客户端派生，不继承全局 okHttpClient 的桌面 UA、
+ * Keep-Alive 拦截器与缓存；流式默认不设读写超时，仅在给定 timeoutMillis 时限制整次调用。
+ */
+internal fun workBuddyChatClient(timeoutMillis: Long? = null): OkHttpClient {
+    val builder = workBuddyBaseClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+        .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+        .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+    if (timeoutMillis != null) {
+        require(timeoutMillis in 1000L..600_000L)
+        builder
+            .callTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+    return builder.build()
+}
+
+internal const val WORK_BUDDY_USER_AGENT = "Legado/Android"
+
 internal fun workBuddyJsonRequest(url: String): Request.Builder = Request.Builder().url(url)
-    .header("User-Agent", "Legado/Android")
+    .header("User-Agent", WORK_BUDDY_USER_AGENT)
     .header("Accept", "application/json")
 
 internal fun workBuddyRequest(path: String): Request.Builder = workBuddyJsonRequest(WORK_BUDDY_API + path)

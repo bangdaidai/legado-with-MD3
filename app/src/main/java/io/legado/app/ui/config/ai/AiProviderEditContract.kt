@@ -1,8 +1,11 @@
 package io.legado.app.ui.config.ai
 
 import androidx.compose.runtime.Stable
+import io.legado.app.domain.model.AiCapability
+import io.legado.app.domain.model.AiModelDraft
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiReasoningLevel
+import io.legado.app.domain.model.TranslationConstants
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
@@ -67,7 +70,8 @@ data class AiProviderModelUi(
     val maxOutputTokens: Int = 0,
     val temperature: Float = 0.3f,
     val reasoningLevel: AiReasoningLevel = AiReasoningLevel.MEDIUM,
-    val capabilities: String = ""
+    val capabilities: String = "",
+    val enabled: Boolean = true
 )
 
 @Stable
@@ -80,9 +84,34 @@ data class AiProviderModelEditorUi(
     val temperature: String = "0.3",
     val reasoningLevel: AiReasoningLevel = AiReasoningLevel.MEDIUM,
     val capabilities: String = "",
+    val tools: Boolean = false,
+    val reasoning: Boolean = false,
+    val streaming: Boolean = false,
     val vision: Boolean = false,
     val imageGeneration: Boolean = false,
     val imageEditing: Boolean = false,
+)
+
+/** 把编辑弹窗里的能力勾选转换为持久化能力集合（覆盖推断默认值）。 */
+internal fun AiProviderModelEditorUi.toModelCapabilities(): Set<String> = buildSet {
+    if (tools) add(AiCapability.TOOLS)
+    if (reasoning) add(AiCapability.REASONING)
+    if (streaming) add(AiCapability.STREAMING)
+    if (vision) add(AiCapability.VISION)
+    if (imageGeneration) add(AiCapability.IMAGE_GENERATION)
+    if (imageEditing) add(AiCapability.IMAGE_EDITING)
+}
+
+internal fun AiProviderModelEditorUi.toDraft(providerId: String): AiModelDraft = AiModelDraft(
+    modelProfileId = modelProfileId,
+    providerId = providerId,
+    modelName = modelName.trim(),
+    modelId = modelId.trim(),
+    contextWindow = contextWindow.toIntOrNull() ?: 0,
+    maxOutputTokens = maxOutputTokens.toIntOrNull() ?: 0,
+    temperature = temperature.toFloatOrNull() ?: TranslationConstants.DEFAULT_TEMPERATURE,
+    reasoningLevel = reasoningLevel,
+    capabilities = toModelCapabilities()
 )
 
 sealed interface AiProviderEditIntent {
@@ -103,10 +132,14 @@ sealed interface AiProviderEditIntent {
     data class UpdateEditingMaxOutputTokens(val value: String) : AiProviderEditIntent
     data class UpdateEditingTemperature(val value: String) : AiProviderEditIntent
     data class UpdateEditingReasoningLevel(val value: AiReasoningLevel) : AiProviderEditIntent
+    data class UpdateEditingTools(val value: Boolean) : AiProviderEditIntent
+    data class UpdateEditingReasoning(val value: Boolean) : AiProviderEditIntent
+    data class UpdateEditingStreaming(val value: Boolean) : AiProviderEditIntent
     data class UpdateEditingVision(val value: Boolean) : AiProviderEditIntent
     data class UpdateEditingImageGeneration(val value: Boolean) : AiProviderEditIntent
     data class UpdateEditingImageEditing(val value: Boolean) : AiProviderEditIntent
     data object SaveEditingModel : AiProviderEditIntent
+    data class ToggleModel(val modelProfileId: String, val enabled: Boolean) : AiProviderEditIntent
     data object TestConnection : AiProviderEditIntent
     data object SaveProvider : AiProviderEditIntent
     data object SyncModels : AiProviderEditIntent

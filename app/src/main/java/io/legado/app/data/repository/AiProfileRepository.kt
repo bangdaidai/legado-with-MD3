@@ -291,6 +291,12 @@ class AiProfileRepository(
         else -> "你是一个有帮助的 AI 助手。"
     }
 
+    override suspend fun setModelEnabled(modelProfileId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        val model = aiProfileDao.getModel(modelProfileId) ?: error("Model is required")
+        if (model.enabled == enabled) return@withContext
+        aiProfileDao.updateModel(model.copy(enabled = enabled, updatedAt = System.currentTimeMillis()))
+    }
+
     override suspend fun deleteProvider(providerId: String) = withContext(Dispatchers.IO) {
         aiProfileDao.deleteModelsByProvider(providerId)
         aiProfileDao.deleteProvider(providerId)

@@ -1,8 +1,10 @@
 package io.legado.app.data.repository.ai
 
 import com.google.gson.JsonParser
+import io.legado.app.data.repository.workbuddy.WORK_BUDDY_API
 import io.legado.app.data.repository.workbuddy.WORK_BUDDY_CHAT_PATH
-import io.legado.app.data.repository.workbuddy.workBuddyClient
+import io.legado.app.data.repository.workbuddy.WORK_BUDDY_USER_AGENT
+import io.legado.app.data.repository.workbuddy.workBuddyChatClient
 import io.legado.app.data.repository.workbuddy.workBuddyJsonCode
 import io.legado.app.domain.gateway.AiStreamEvent
 import io.legado.app.domain.gateway.WorkBuddyGateway
@@ -16,11 +18,11 @@ import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiProviderConfig
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.domain.model.NoOpTrace
+import io.legado.app.domain.model.WorkBuddyCredentials
 import io.legado.app.domain.model.WorkBuddyException
 import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.capabilities
 import io.legado.app.help.http.StrResponse
-import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.newCallStrResponse
 import io.legado.app.help.http.postJson
@@ -73,18 +75,11 @@ class WorkBuddyChatHandler(
         require(request.model.modelId.isNotBlank()) { "WorkBuddy 模型未选择" }
         val body = chatBody(request, stream = false)
         val credentials = workBuddyGateway.credentials()
+        val client = workBuddyChatClient(request.timeoutMillis)
         trace.mark("已发送请求")
-        suspend fun send(token: String): Pair<StrResponse, AiGenerateResponse?> {
-            val response = workBuddyClient(request.httpClient()).newCallStrResponse {
-                url(chatUrl(provider))
-                postJson(GSON.toJson(body))
-                addHeaders(
-                    provider.aiRequestHeaders(
-                        sessionId = request.sessionId,
-                        protocolHeaders = credentials.headers + ("Authorization" to "Bearer $token") +
-                            ("Content-Type" to "application/json") + ("Accept" to "application/json"),
-                    )
-                )
+        suspend fun send(auth: WorkBuddyCredentials): Pair<StrResponse, AiGenerateResponse?> {
+            val response = client.newCallStrResponse {
+                applyWorkBuddyChat(provider, request, auth, "application/json", body)
             }
             if (response.code() == 401) return response to null
             if (!response.isSuccessful()) {
@@ -119,11 +114,11 @@ class WorkBuddyChatHandler(
                 finishReason = choice?.finish_reason,
             )
         }
-        var result = send(credentials.accessToken)
+        var result = send(credentials)
         if (result.second == null) {
             result.first.raw.close()
             val refreshed = workBuddyGateway.refreshCredentials(null, credentials.accessToken)
-            result = send(refreshed.accessToken)
+            result = send(refreshed)
         }
         result.first.raw.close()
         val answer = result.second ?: throw AiHttpException(401, "WorkBuddy 授权已过期")
@@ -142,19 +137,11 @@ class WorkBuddyChatHandler(
         require(request.model.modelId.isNotBlank()) { "WorkBuddy 模型未选择" }
         val body = chatBody(request, stream = true)
         val credentials = workBuddyGateway.credentials()
+        val client = workBuddyChatClient(request.timeoutMillis)
         trace.mark("已发送请求")
-        suspend fun connect(token: String): okhttp3.Response =
-            workBuddyClient(request.httpClient()).newCallResponse {
-                url(chatUrl(provider))
-                postJson(GSON.toJson(body))
-                addHeaders(
-                    provider.aiRequestHeaders(
-                        sessionId = request.sessionId,
-                        protocolHeaders = credentials.headers + ("Authorization" to "Bearer $token") +
-                            ("Content-Type" to "application/json") +
-                            ("Accept" to "text/event-stream, application/json"),
-                    )
-                )
+        suspend fun connect(auth: WorkBuddyCredentials): okhttp3.Response =
+            client.newCallResponse {
+                applyWorkBuddyChat(provider, request, auth, "text/event-stream, application/json", body)
             }.also { response ->
                 if (!response.isSuccessful && response.code != 401) {
                     val errorBody = runCatching { response.body.string() }.getOrNull()
@@ -163,11 +150,11 @@ class WorkBuddyChatHandler(
                     throw AiHttpException(code, "WorkBuddy 流式请求失败", errorBody)
                 }
             }
-        var response = connect(credentials.accessToken)
+        var response = connect(credentials)
         if (response.code == 401) {
             response.close()
             val refreshed = workBuddyGateway.refreshCredentials(null, credentials.accessToken)
-            response = connect(refreshed.accessToken)
+            response = connect(refreshed)
         }
         if (response.code == 401) {
             response.close()
@@ -254,12 +241,27 @@ class WorkBuddyChatHandler(
         )
     }
 
-    private fun chatUrl(provider: AiProviderConfig): String {
-        val base = provider.baseUrl.trimEnd('/')
-        require(base.isNotBlank()) { "WorkBuddy baseUrl 未配置" }
-        val path = normalizeEndpointPath(provider.chatPath.orEmpty(), WORK_BUDDY_CHAT_PATH)
-        return if (path.startsWith("http://", ignoreCase = true) || path.startsWith("https://", ignoreCase = true)) {
-            path
-        } else base + path
+    /** 对齐 NG：固定 WorkBuddy UA，按 map 覆盖式写头，避免重复 Authorization/Accept 与多余 Content-Type。 */
+    private fun okhttp3.Request.Builder.applyWorkBuddyChat(
+        provider: AiProviderConfig,
+        request: AiGenerateRequest,
+        credentials: WorkBuddyCredentials,
+        accept: String,
+        body: Map<String, Any?>,
+    ) {
+        url(chatUrl())
+        postJson(GSON.toJson(body))
+        header("User-Agent", WORK_BUDDY_USER_AGENT)
+        val headers = provider.aiRequestHeaders(
+            sessionId = request.sessionId,
+            protocolHeaders = credentials.headers + ("Accept" to accept),
+        )
+        headers.forEach { (name, value) -> header(name, value) }
     }
+
+    /**
+     * 对齐 NG：WorkBuddy 对话地址固定为 [WORK_BUDDY_API] + [WORK_BUDDY_CHAT_PATH]。
+     * 服务商落库时 chatPath 为空会被通用逻辑填成 `/chat/completions`，不能拿来拼 WorkBuddy 地址。
+     */
+    private fun chatUrl(): String = WORK_BUDDY_API + WORK_BUDDY_CHAT_PATH
 }

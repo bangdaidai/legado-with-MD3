@@ -495,6 +495,7 @@ class AiChatRunManagerTest {
         override suspend fun deleteProvider(providerId: String) = error("unused")
 
         override suspend fun deleteModel(modelId: String) = error("unused")
+        override suspend fun setModelEnabled(modelProfileId: String, enabled: Boolean) = error("unused")
     }
 
     private class FakeAiMemoryGateway : AiMemoryGateway {

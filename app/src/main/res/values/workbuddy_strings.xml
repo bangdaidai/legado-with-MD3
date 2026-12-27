@@ -20,6 +20,9 @@
     <string name="workbuddy_select_account">Select account</string>
     <string name="workbuddy_auth_failed">WorkBuddy authorization failed: %1$s</string>
     <string name="workbuddy_provider_ready">WorkBuddy provider configured</string>
+    <string name="workbuddy_models">Models</string>
+    <string name="workbuddy_model_saved">WorkBuddy model saved</string>
+    <string name="workbuddy_model_deleted">WorkBuddy model deleted</string>
     <string name="workbuddy_claim_success">Claimed +%1$s credits</string>
     <string name="workbuddy_sign_in_ok">WorkBuddy signed in</string>
     <string name="workbuddy_operation_failed">WorkBuddy operation failed</string>

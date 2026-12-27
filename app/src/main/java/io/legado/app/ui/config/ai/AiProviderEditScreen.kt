@@ -3,15 +3,22 @@ package io.legado.app.ui.config.ai
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -19,6 +26,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,23 +42,34 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.model.AiCapability
+import io.legado.app.domain.model.AiImageModels
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiReasoningLevel
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
+import io.legado.app.ui.widget.components.AdaptiveSwitch
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
+import io.legado.app.ui.widget.components.LocalCouiSettingsGroup
+import io.legado.app.ui.widget.components.LocalMochiSettingsGroup
+import io.legado.app.ui.widget.components.SplicedColumnDivider
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.card.SettingCard
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.widget.components.settingItem.InputSettingItem
@@ -234,10 +253,16 @@ fun AiProviderEditScreen(
             item {
                 SplicedColumnGroup(title = stringResource(R.string.ai_provider_models)) {
                     state.providerModels.forEach { model ->
-                        ClickableSettingItem(
+                        AiModelSettingItem(
                             title = model.modelName,
-                            description = model.modelId,
-                            option = formatFetchedLimit(model.contextWindow, model.maxOutputTokens),
+                            modelId = model.modelId,
+                            contextWindow = model.contextWindow,
+                            maxOutputTokens = model.maxOutputTokens,
+                            capabilities = AiImageModels.capabilities(model.modelId, model.capabilities),
+                            enabled = model.enabled,
+                            onEnabledChange = { enabled ->
+                                onIntent(AiProviderEditIntent.ToggleModel(model.modelProfileId, enabled))
+                            },
                             onClick = { onIntent(AiProviderEditIntent.EditModel(model.modelProfileId)) }
                         )
                     }
@@ -457,6 +482,21 @@ internal fun AiProviderModelFields(
     onDeleteModel: (String) -> Unit,
 ) {
     Column {
+        AppText(
+            text = model.modelName.ifBlank { model.modelId },
+            style = LegadoTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        AppText(
+            text = model.modelId,
+            style = LegadoTheme.typography.bodySmall,
+            color = LegadoTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         AppTextField(
             value = model.modelName,
             onValueChange = { onIntent(AiProviderEditIntent.UpdateEditingModelName(it)) },
@@ -475,6 +515,24 @@ internal fun AiProviderModelFields(
             label = stringResource(R.string.ai_model_id)
         )
         Spacer(modifier = Modifier.height(8.dp))
+        TinySwitchSettingItem(
+            title = stringResource(R.string.ai_model_cap_tools),
+            checked = model.tools,
+        ) {
+            onIntent(AiProviderEditIntent.UpdateEditingTools(it))
+        }
+        TinySwitchSettingItem(
+            title = stringResource(R.string.ai_model_cap_reasoning),
+            checked = model.reasoning,
+        ) {
+            onIntent(AiProviderEditIntent.UpdateEditingReasoning(it))
+        }
+        TinySwitchSettingItem(
+            title = stringResource(R.string.ai_model_cap_streaming),
+            checked = model.streaming,
+        ) {
+            onIntent(AiProviderEditIntent.UpdateEditingStreaming(it))
+        }
         TinySwitchSettingItem(
             title = stringResource(R.string.ai_capability_vision),
             checked = model.vision,
@@ -552,11 +610,107 @@ internal fun AiProviderModelFields(
     }
 }
 
-private fun formatFetchedLimit(contextWindow: Int, maxOutputTokens: Int): String? {
-    return when {
-        contextWindow > 0 && maxOutputTokens > 0 -> "${formatTokenLimit(contextWindow)} / ${formatTokenLimit(maxOutputTokens)}"
-        contextWindow > 0 -> formatTokenLimit(contextWindow)
-        maxOutputTokens > 0 -> formatTokenLimit(maxOutputTokens)
-        else -> null
+/**
+ * 参考 NG 模型列表的卡片行：模型名称、ID、能力/规格标签，右侧开关控制启用。
+ * 点击整行进入模型编辑弹窗。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AiModelSettingItem(
+    title: String,
+    modelId: String,
+    contextWindow: Int,
+    maxOutputTokens: Int,
+    capabilities: Set<String>,
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    val composeEngine = LegadoTheme.composeEngine
+    SplicedColumnDivider()
+    val grouped = (composeEngine == ComposeEngine.Mochi && LocalMochiSettingsGroup.current) ||
+        (composeEngine == ComposeEngine.Coui && LocalCouiSettingsGroup.current != null)
+    val tags = ArrayList<String>(8)
+    if (AiCapability.TOOLS in capabilities) tags += stringResource(R.string.ai_model_cap_tools)
+    if (AiCapability.REASONING in capabilities) tags += stringResource(R.string.ai_model_cap_reasoning)
+    if (AiCapability.VISION in capabilities) tags += stringResource(R.string.ai_model_cap_vision)
+    if (AiCapability.STREAMING in capabilities) tags += stringResource(R.string.ai_model_cap_streaming)
+    if (AiCapability.IMAGE_GENERATION in capabilities) tags += stringResource(R.string.ai_model_cap_image_generation)
+    if (AiCapability.IMAGE_EDITING in capabilities) tags += stringResource(R.string.ai_model_cap_image_editing)
+    if (contextWindow > 0) {
+        tags += stringResource(R.string.ai_model_tag_context, formatTokenLimit(contextWindow))
+    }
+    if (maxOutputTokens > 0) {
+        tags += stringResource(R.string.ai_model_tag_output, formatTokenLimit(maxOutputTokens))
+    }
+    SettingCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        cornerRadius = 4.dp,
+        colors = CardDefaults.cardColors(
+            containerColor = if (grouped) androidx.compose.ui.graphics.Color.Transparent
+            else LegadoTheme.colorScheme.surfaceContainerLow,
+            contentColor = LegadoTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                AppText(
+                    text = title,
+                    style = LegadoTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                AppText(
+                    text = modelId,
+                    style = LegadoTheme.typography.bodySmall,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        tags.forEach { tag -> AiModelCapabilityTag(tag) }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AdaptiveSwitch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange,
+                    modifier = Modifier.clearAndSetSemantics { },
+                    includeStateSemantics = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiModelCapabilityTag(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(LegadoTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        AppText(
+            text = text,
+            style = LegadoTheme.typography.labelSmall,
+            color = LegadoTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+        )
     }
 }

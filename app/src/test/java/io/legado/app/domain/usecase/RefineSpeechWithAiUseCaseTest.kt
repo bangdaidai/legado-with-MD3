@@ -503,6 +503,7 @@ private class FakeAiProfileGateway(
 
     override suspend fun deleteProvider(providerId: String) = Unit
     override suspend fun deleteModel(modelId: String) = Unit
+    override suspend fun setModelEnabled(modelProfileId: String, enabled: Boolean) = Unit
 }
 
 private class MemoryChapterSpeechGateway : ChapterSpeechGateway {

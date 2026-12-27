@@ -3147,6 +3147,11 @@
     <string name="ai_model_cap_reasoning">推理</string>
     <string name="ai_model_cap_tools">工具</string>
     <string name="ai_model_cap_vision">視覺</string>
+    <string name="ai_model_cap_streaming">串流</string>
+    <string name="ai_model_cap_image_generation">生圖</string>
+    <string name="ai_model_cap_image_editing">改圖</string>
+    <string name="ai_model_tag_context">上下文 %1$s</string>
+    <string name="ai_model_tag_output">輸出 %1$s</string>
     <string name="ai_no_model_match">沒有符合的模型</string>
     <string name="ai_search_models">搜尋模型</string>
     <string name="book_type_video">影片</string>

@@ -30,6 +30,7 @@ interface AiProfileGateway {
     suspend fun saveProvider(draft: AiProviderDraft): AiProviderProfile
     suspend fun saveModel(draft: AiModelDraft): AiModelProfile
     suspend fun importProviderModels(providerId: String, models: List<AiAvailableModel>): List<AiModelProfile>
+    suspend fun setModelEnabled(modelProfileId: String, enabled: Boolean)
     suspend fun setDefaultModel(modelProfileId: String): AiTaskPresetConfig
     suspend fun setTaskPresetModel(taskType: String, modelProfileId: String): AiTaskPresetConfig
     suspend fun saveDefaultChatProfile(draft: AiProfileDraft): AiTaskPresetConfig

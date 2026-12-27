@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
@@ -17,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -26,10 +28,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.model.AgnesRoutes
 import io.legado.app.domain.model.OpenAiAccountKind
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.LocalCouiSettingsGroup
+import io.legado.app.ui.widget.components.LocalMochiSettingsGroup
 import io.legado.app.ui.widget.components.SplicedColumnGroup
+import io.legado.app.ui.widget.components.card.SettingCard
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
@@ -144,10 +150,30 @@ fun AiServicesScreen(
                         onClick = { onIntent(AiServicesIntent.RefreshUsage) },
                     )
                     state.usage?.creditsBalance?.let { balance ->
-                        Text(
-                            text = stringResource(R.string.ai_services_credits_balance, balance),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
+                        val engine = LegadoTheme.composeEngine
+                        val grouped = (engine == ComposeEngine.Mochi && LocalMochiSettingsGroup.current) ||
+                            (engine == ComposeEngine.Coui && LocalCouiSettingsGroup.current != null)
+                        val cardContent: @Composable () -> Unit = {
+                            Text(
+                                text = stringResource(R.string.ai_services_credits_balance, balance),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                            )
+                        }
+                        if (engine == ComposeEngine.Miuix) {
+                            cardContent()
+                        } else {
+                            SettingCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 4.dp,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (grouped) Color.Transparent
+                                    else LegadoTheme.colorScheme.surfaceContainerLow,
+                                    contentColor = LegadoTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                cardContent()
+                            }
+                        }
                     }
                 }
             }

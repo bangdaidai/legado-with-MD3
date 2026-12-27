@@ -8,7 +8,6 @@ import io.legado.app.domain.gateway.AiTextGateway
 import io.legado.app.domain.gateway.WebSearchSettingsGateway
 import io.legado.app.domain.model.AiAvailableModel
 import io.legado.app.domain.model.AiGenerationParams
-import io.legado.app.domain.model.AiModelDraft
 import io.legado.app.domain.model.AiProviderConfig
 import io.legado.app.domain.model.AiProviderDraft
 import io.legado.app.domain.model.AiProviderPresets
@@ -92,7 +91,8 @@ class AiProviderEditViewModel(
                                 maxOutputTokens = model.maxOutputTokens,
                                 temperature = params.temperature ?: TranslationConstants.DEFAULT_TEMPERATURE,
                                 reasoningLevel = params.reasoningLevel.toModelConfigLevel(),
-                                capabilities = model.capabilities
+                                capabilities = model.capabilities,
+                                enabled = model.enabled
                             )
                         }
                         .toImmutableList()
@@ -141,10 +141,15 @@ class AiProviderEditViewModel(
             is AiProviderEditIntent.UpdateCustomHeaders -> _uiState.update { it.copy(customHeaders = intent.headers) }
             AiProviderEditIntent.AddModel -> _uiState.update {
                 val preset = AiProviderPresets.items.firstOrNull { preset -> preset.id == it.selectedProviderPresetId && preset.protocol in AiProtocol.imageProtocols }
-                val capabilities = defaultCapabilities(preset?.modelId.orEmpty())
-                it.copy(editingModel = AiProviderModelEditorUi(modelId = preset?.modelId.orEmpty(), modelName = preset?.modelName.orEmpty(),
+                val modelId = preset?.modelId.orEmpty()
+                val capabilities = defaultCapabilities(modelId)
+                it.copy(editingModel = AiProviderModelEditorUi(modelId = modelId, modelName = preset?.modelName.orEmpty(),
                     temperature = TranslationConstants.DEFAULT_TEMPERATURE.toString(),
-                    vision = AiCapability.VISION in capabilities, imageGeneration = AiCapability.IMAGE_GENERATION in capabilities,
+                    tools = AiCapability.TOOLS in capabilities,
+                    reasoning = AiCapability.REASONING in capabilities,
+                    streaming = AiCapability.STREAMING in capabilities,
+                    vision = AiCapability.VISION in capabilities,
+                    imageGeneration = AiCapability.IMAGE_GENERATION in capabilities,
                     imageEditing = AiCapability.IMAGE_EDITING in capabilities))
             }
             is AiProviderEditIntent.EditModel -> editModel(intent.modelProfileId)
@@ -152,17 +157,26 @@ class AiProviderEditViewModel(
             is AiProviderEditIntent.UpdateEditingModelName -> updateEditingModel { copy(modelName = intent.value) }
             is AiProviderEditIntent.UpdateEditingModelId -> updateEditingModel {
                 val capabilities = defaultCapabilities(intent.value)
-                copy(modelId = intent.value, vision = AiCapability.VISION in capabilities,
-                    imageGeneration = AiCapability.IMAGE_GENERATION in capabilities, imageEditing = AiCapability.IMAGE_EDITING in capabilities)
+                copy(modelId = intent.value,
+                    tools = AiCapability.TOOLS in capabilities,
+                    reasoning = AiCapability.REASONING in capabilities,
+                    streaming = AiCapability.STREAMING in capabilities,
+                    vision = AiCapability.VISION in capabilities,
+                    imageGeneration = AiCapability.IMAGE_GENERATION in capabilities,
+                    imageEditing = AiCapability.IMAGE_EDITING in capabilities)
             }
             is AiProviderEditIntent.UpdateEditingContextWindow -> updateEditingModel { copy(contextWindow = intent.value) }
             is AiProviderEditIntent.UpdateEditingMaxOutputTokens -> updateEditingModel { copy(maxOutputTokens = intent.value) }
             is AiProviderEditIntent.UpdateEditingTemperature -> updateEditingModel { copy(temperature = intent.value) }
             is AiProviderEditIntent.UpdateEditingReasoningLevel -> updateEditingModel { copy(reasoningLevel = intent.value) }
+            is AiProviderEditIntent.UpdateEditingTools -> updateEditingModel { copy(tools = intent.value) }
+            is AiProviderEditIntent.UpdateEditingReasoning -> updateEditingModel { copy(reasoning = intent.value) }
+            is AiProviderEditIntent.UpdateEditingStreaming -> updateEditingModel { copy(streaming = intent.value) }
             is AiProviderEditIntent.UpdateEditingVision -> updateEditingModel { copy(vision = intent.value) }
             is AiProviderEditIntent.UpdateEditingImageGeneration -> updateEditingModel { copy(imageGeneration = intent.value) }
             is AiProviderEditIntent.UpdateEditingImageEditing -> updateEditingModel { copy(imageEditing = intent.value) }
             AiProviderEditIntent.SaveEditingModel -> saveEditingModel()
+            is AiProviderEditIntent.ToggleModel -> toggleModel(intent.modelProfileId, intent.enabled)
             AiProviderEditIntent.TestConnection -> testConnection()
             AiProviderEditIntent.SaveProvider -> saveProvider()
             AiProviderEditIntent.SyncModels -> syncModels()
@@ -210,6 +224,9 @@ class AiProviderEditViewModel(
                     temperature = model.temperature.toString(),
                     reasoningLevel = model.reasoningLevel,
                     capabilities = model.capabilities,
+                    tools = AiCapability.TOOLS in capabilities,
+                    reasoning = AiCapability.REASONING in capabilities,
+                    streaming = AiCapability.STREAMING in capabilities,
                     vision = AiCapability.VISION in capabilities,
                     imageGeneration = AiCapability.IMAGE_GENERATION in capabilities,
                     imageEditing = AiCapability.IMAGE_EDITING in capabilities,
@@ -231,26 +248,7 @@ class AiProviderEditViewModel(
             runCatching {
                 val providerId = _uiState.value.providerId
                     ?: aiProfileGateway.saveProvider(_uiState.value.toDraft()).id
-                aiProfileGateway.saveModel(
-                    AiModelDraft(
-                        modelProfileId = editor.modelProfileId,
-                        providerId = providerId,
-                        modelName = editor.modelName.trim(),
-                        modelId = editor.modelId.trim(),
-                        contextWindow = editor.contextWindow.toIntOrNull() ?: 0,
-                        maxOutputTokens = editor.maxOutputTokens.toIntOrNull() ?: 0,
-                        temperature = editor.temperature.toFloatOrNull()
-                            ?: TranslationConstants.DEFAULT_TEMPERATURE,
-                        reasoningLevel = editor.reasoningLevel,
-                        capabilities = buildSet {
-                            if (!editor.imageGeneration && !editor.imageEditing) addAll((editor.capabilities.split(',') + AiModelRegistry.inferCapabilities(editor.modelId))
-                                .filter { it.isNotBlank() && it != AiImageModels.EXPLICIT_CAPABILITIES && it != AiCapability.VISION && it !in AiImageModels.outputCapabilities })
-                            if (editor.vision) add(AiCapability.VISION)
-                            if (editor.imageGeneration) add(AiCapability.IMAGE_GENERATION)
-                            if (editor.imageEditing) add(AiCapability.IMAGE_EDITING)
-                        }
-                    )
-                )
+                aiProfileGateway.saveModel(editor.toDraft(providerId))
             }.onSuccess { model ->
                 _uiState.update { it.copy(editingModel = null, providerId = model.providerId) }
                 _effects.tryEmit(AiProviderEditEffect.ShowMessage("AI model saved"))
@@ -287,6 +285,16 @@ class AiProviderEditViewModel(
                 settings.copy(nativeWebSearchDisabledIds = ids - providerId)
             } else {
                 settings.copy(nativeWebSearchDisabledIds = ids + providerId)
+            }
+        }
+    }
+
+    private fun toggleModel(modelProfileId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                aiProfileGateway.setModelEnabled(modelProfileId, enabled)
+            }.onFailure { error ->
+                _effects.tryEmit(AiProviderEditEffect.ShowMessage(error.message ?: "Failed to update AI model"))
             }
         }
     }
