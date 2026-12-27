@@ -186,6 +186,18 @@ fun MyScreen(
             SplicedColumnGroup(
                 title = ""
             ) {
+                ClickableSettingItem(
+                    title = stringResource(R.string.ai_chat),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.AutoAwesome),
+                    onClick = onNavigateToChat
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.setting),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Settings),
+                    onClick = {
+                        onOpenSettings()
+                    }
+                )
                 WebServiceSettingBlock(
                     uiState = state,
                     onToggleWebService = {
@@ -281,18 +293,6 @@ fun MyScreen(
             SplicedColumnGroup(
                 title = stringResource(R.string.other)
             ) {
-                ClickableSettingItem(
-                    title = stringResource(R.string.ai_chat),
-                    imageVector = AppIcons.leadingOrNull(Icons.Default.AutoAwesome),
-                    onClick = onNavigateToChat
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.setting),
-                    imageVector = AppIcons.leadingOrNull(Icons.Default.Settings),
-                    onClick = {
-                        onOpenSettings()
-                    }
-                )
                 ClickableSettingItem(
                     title = stringResource(R.string.backup_restore),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Save),
