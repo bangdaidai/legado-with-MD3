@@ -6,6 +6,7 @@ import io.legado.app.domain.model.WorkBuddyCheckInResult
 import io.legado.app.domain.model.WorkBuddyCredentials
 import io.legado.app.domain.model.WorkBuddyCredits
 import io.legado.app.domain.model.WorkBuddyModel
+import io.legado.app.domain.model.WorkBuddyWebSearchHit
 
 /** WorkBuddy 账号、授权、模型目录与签到能力的唯一业务入口。 */
 interface WorkBuddyGateway {
@@ -31,6 +32,16 @@ interface WorkBuddyGateway {
     suspend fun claimDailyCredits(accountId: String?): WorkBuddyCheckInResult
 
     suspend fun listModels(): List<WorkBuddyModel>
+
+    /**
+     * 使用账号的 WorkBuddy 搜索额度执行一次网页检索。
+     * 缺省选当前选中的账号；未登录或额度耗尽时抛出 [io.legado.app.domain.model.WorkBuddyException]。
+     */
+    suspend fun webSearch(
+        query: String,
+        maxResults: Int,
+        accountId: String? = null,
+    ): List<WorkBuddyWebSearchHit>
 
     /** 供 AI 聊天协议处理器获取动态凭据；过期时自动刷新，401 时可用 [refreshCredentials] 强制刷新。 */
     suspend fun credentials(accountId: String? = null): WorkBuddyCredentials

@@ -487,67 +487,71 @@ fun CloudTtsScreen(
                     } else {
                         VoiceCardItem(
                             title = voice.title,
-                            // 第一行：紧跟名字的性别/语言/风格小图标
-                            tags = {
-                                Row(
-                                    modifier = Modifier,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
+                            // 标签统一放在标题下方一行：与标题左对齐、按顺序排开，不再跟在名字后面浮动
+                            scrollableTags = {
+                                val male = voice.gender == ReadAloudVoiceTraits.GENDER_MALE
+                                val palette = listOf(
+                                    LegadoTheme.colorScheme.secondaryContainer to
+                                        LegadoTheme.colorScheme.onSecondaryContainer,
+                                    LegadoTheme.colorScheme.tertiaryContainer to
+                                        LegadoTheme.colorScheme.onTertiaryContainer,
+                                    LegadoTheme.colorScheme.primaryContainer to
+                                        LegadoTheme.colorScheme.onPrimaryContainer,
+                                )
+                                val tags = buildList {
                                     if (voice.isDefaultNarrator) {
-                                        VoiceTraitTag(
-                                            text = stringResource(R.string.cloud_tts_default_narrator_marker),
-                                            container = LegadoTheme.colorScheme.primaryContainer,
-                                            content = LegadoTheme.colorScheme.onPrimaryContainer,
+                                        add(
+                                            stringResource(R.string.cloud_tts_default_narrator_marker) to
+                                                (LegadoTheme.colorScheme.primaryContainer to
+                                                    LegadoTheme.colorScheme.onPrimaryContainer)
                                         )
                                     }
                                     voice.genderLabel.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = when (voice.gender) {
-                                                io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE -> "♂"
-                                                else -> "♀"
-                                            },
-                                            container = if (voice.gender ==
-                                                io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE
-                                            ) {
-                                                LegadoTheme.colorScheme.primaryContainer
+                                        add(
+                                            (if (male) "♂" else "♀") to (if (male) {
+                                                LegadoTheme.colorScheme.primaryContainer to
+                                                    LegadoTheme.colorScheme.onPrimaryContainer
                                             } else {
-                                                LegadoTheme.colorScheme.secondaryContainer
-                                            },
-                                            content = if (voice.gender ==
-                                                io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE
-                                            ) {
-                                                LegadoTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                LegadoTheme.colorScheme.onSecondaryContainer
-                                            },
+                                                LegadoTheme.colorScheme.secondaryContainer to
+                                                    LegadoTheme.colorScheme.onSecondaryContainer
+                                            })
                                         )
                                     }
                                     voice.categoryKey.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = stringResource(fishVoiceCategoryLabel(it)),
-                                            container = LegadoTheme.colorScheme.tertiaryContainer,
-                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
+                                        add(
+                                            stringResource(fishVoiceCategoryLabel(it)) to
+                                                (LegadoTheme.colorScheme.tertiaryContainer to
+                                                    LegadoTheme.colorScheme.onTertiaryContainer)
                                         )
                                     }
                                     voice.languageLabel.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = it.take(6),
-                                            container = LegadoTheme.colorScheme.tertiaryContainer,
-                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
+                                        add(
+                                            it.take(6) to
+                                                (LegadoTheme.colorScheme.tertiaryContainer to
+                                                    LegadoTheme.colorScheme.onTertiaryContainer)
                                         )
                                     }
                                     voice.styleLabel.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = it,
-                                            container = LegadoTheme.colorScheme.surfaceVariant,
-                                            content = LegadoTheme.colorScheme.onSurfaceVariant,
+                                        add(
+                                            it to
+                                                (LegadoTheme.colorScheme.surfaceVariant to
+                                                    LegadoTheme.colorScheme.onSurfaceVariant)
                                         )
                                     }
-                                }
-                            },
-                            // 第二行：池/用户标注等彩色小标签 + 引擎名弱色标签，横向滑动看全
-                            scrollableTags = {
+                                    voice.secondaryTags.forEachIndexed { index, tag ->
+                                        val color = palette[index % palette.size]
+                                        add(tag to color)
+                                    }
+                                    voice.engineName.takeIf(String::isNotBlank)?.let {
+                                        add(
+                                            it to
+                                                (LegadoTheme.colorScheme.surfaceVariant to
+                                                    LegadoTheme.colorScheme.onSurfaceVariant)
+                                        )
+                                    }
+                                }.map { (text, color) -> Triple(text.trim(), color.first, color.second) }
+                                    .filter { it.first.isNotEmpty() }
+                                    .distinctBy { it.first.lowercase() }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -556,28 +560,11 @@ fun CloudTtsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    voice.secondaryTags.forEachIndexed { index, tag ->
-                                        // 五色轮换，与第一行风格块区分
-                                        val colors = listOf(
-                                            LegadoTheme.colorScheme.secondaryContainer to
-                                                LegadoTheme.colorScheme.onSecondaryContainer,
-                                            LegadoTheme.colorScheme.tertiaryContainer to
-                                                LegadoTheme.colorScheme.onTertiaryContainer,
-                                            LegadoTheme.colorScheme.primaryContainer to
-                                                LegadoTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                        val color = colors[index % colors.size]
+                                    tags.forEach { (text, container, content) ->
                                         VoiceTraitTag(
-                                            text = tag,
-                                            container = color.first,
-                                            content = color.second,
-                                        )
-                                    }
-                                    voice.engineName.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = it,
-                                            container = LegadoTheme.colorScheme.surfaceVariant,
-                                            content = LegadoTheme.colorScheme.onSurfaceVariant,
+                                            text = text,
+                                            container = container,
+                                            content = content,
                                         )
                                     }
                                 }
@@ -1922,66 +1909,32 @@ private fun TtsVoicePresetEditorContent(
                         val isBatchSelected = voice.id in editor.selectedVoiceIds
                         VoiceCardItem(
                             title = titleText,
-                            // 第一行：名字 + 语言/风格小标记
-                            tags = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    voice.locale.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = it.take(6),
-                                            container = LegadoTheme.colorScheme.tertiaryContainer,
-                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
-                                        )
-                                    }
-                                    voice.categoryKey.takeIf(String::isNotBlank)?.let {
-                                        VoiceTraitTag(
-                                            text = stringResource(fishVoiceCategoryLabel(it)),
-                                            container = LegadoTheme.colorScheme.tertiaryContainer,
-                                            content = LegadoTheme.colorScheme.onTertiaryContainer,
-                                        )
-                                    }
-                                    (voice.styles + voice.roles).distinct()
-                                        .take(2)
-                                        .forEach { tag ->
-                                            VoiceTraitTag(
-                                                text = tag,
-                                                container = LegadoTheme.colorScheme.surfaceVariant,
-                                                content = LegadoTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                }
-                            },
-                            // 第二行：目录标签彩块 + id 弱色块 + 选中标记，横向滑动
+                            // 标签统一放到标题下方一行，左对齐、去重，避免与第一行重复占用两行
                             scrollableTags = {
+                                val rows = buildList {
+                                    voice.locale.takeIf(String::isNotBlank)?.let { add(it.take(6)) }
+                                    voice.categoryKey.takeIf(String::isNotBlank)?.let {
+                                        add(stringResource(fishVoiceCategoryLabel(it)))
+                                    }
+                                    addAll(voice.styles + voice.roles + voice.tags)
+                                    add(voice.id)
+                                    if (voice.id == editor.voiceId || isBatchSelected) {
+                                        add(stringResource(R.string.cloud_tts_selected))
+                                    }
+                                }.map(String::trim).filter(String::isNotEmpty).distinctBy(String::lowercase)
                                 Row(
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .padding(top = 2.dp)
                                         .horizontalScroll(rememberScrollState()),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    (voice.styles + voice.roles + voice.tags)
-                                        .distinct()
-                                        .take(5)
-                                        .forEach { tag ->
-                                            VoiceTraitTag(
-                                                text = tag,
-                                                container = LegadoTheme.colorScheme.secondaryContainer,
-                                                content = LegadoTheme.colorScheme.onSecondaryContainer,
-                                            )
-                                        }
-                                    VoiceTraitTag(
-                                        text = voice.id,
-                                        container = LegadoTheme.colorScheme.surfaceVariant,
-                                        content = LegadoTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (voice.id == editor.voiceId || isBatchSelected) {
+                                    rows.forEach { tag ->
                                         VoiceTraitTag(
-                                            text = stringResource(R.string.cloud_tts_selected),
-                                            container = LegadoTheme.colorScheme.primaryContainer,
-                                            content = LegadoTheme.colorScheme.onPrimaryContainer,
+                                            text = tag,
+                                            container = LegadoTheme.colorScheme.secondaryContainer,
+                                            content = LegadoTheme.colorScheme.onSecondaryContainer,
                                         )
                                     }
                                 }

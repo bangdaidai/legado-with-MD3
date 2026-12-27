@@ -61,6 +61,8 @@ data class BookshelfSettings(
     val bookshelfGroupListStyle: Int = 0,
     val bookshelfGroupCoverCount: Int = 4,
     val bookshelfListCoverWidth: Int = 84,
+    /** 列表模式封面四周内边距（封面到卡片边缘与文字间留白），单位 dp。 */
+    val bookshelfListCoverInset: Int = 4,
     val bookshelfGridCoverWidth: Int = 120,
     /** 网格固定列数；关闭后列数由 [bookshelfGridCoverWidth] 推出（两者至少开一个）。 */
     val bookshelfGridFixedColumns: Boolean = true,

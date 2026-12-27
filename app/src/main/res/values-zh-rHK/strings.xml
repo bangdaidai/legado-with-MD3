@@ -2062,6 +2062,7 @@
     <string name="light_mode">淺色模式</string>
     <string name="list">列表</string>
     <string name="list_cover_width">列表封面寬度</string>
+    <string name="list_cover_inset">列表封面邊距</string>
     <string name="llm_api_key">API Key</string>
     <string name="llm_base_url">Base URL</string>
     <string name="llm_concurrent_chunks">並發區塊數</string>

@@ -3,6 +3,7 @@ package io.legado.app.data.repository.ai
 import androidx.annotation.Keep
 import io.legado.app.domain.gateway.AiWebSearchGateway
 import io.legado.app.domain.gateway.WebSearchSettingsGateway
+import io.legado.app.domain.gateway.WorkBuddyGateway
 import io.legado.app.domain.model.AiHttpException
 import io.legado.app.domain.model.AiWebSearchHit
 import io.legado.app.domain.model.AiWebSearchQuery
@@ -26,10 +27,17 @@ import kotlinx.coroutines.withContext
 class WebSearchRepository(
     private val settingsGateway: WebSearchSettingsGateway,
     private val aiLogRepository: AiLogRepository,
+    private val workBuddyGateway: WorkBuddyGateway,
 ) : AiWebSearchGateway {
 
     override val isConfigured: Boolean
-        get() = settingsGateway.currentSettings.isConfigured
+        get() {
+            val settings = settingsGateway.currentSettings
+            if (!settings.isConfigured) return false
+            // WorkBuddy 搜索没有独立密钥，可用性取决于是否已登录并选中了账号
+            return settings.provider != WebSearchSettings.PROVIDER_WORKBUDDY ||
+                workBuddyGateway.selectedAccountId() != null
+        }
 
     override suspend fun search(query: AiWebSearchQuery): Result<AiWebSearchResult> {
         val start = System.currentTimeMillis()
@@ -58,8 +66,30 @@ class WebSearchRepository(
 
         return when (settings.provider) {
             WebSearchSettings.PROVIDER_ANYSEARCH -> searchAnySearch(settings, keyword, query)
+            WebSearchSettings.PROVIDER_WORKBUDDY -> searchWorkBuddy(settings, keyword, query)
             else -> searchTavily(settings, keyword, query)
         }
+    }
+
+    /** 走 WorkBuddy 账号的 agenttool 搜索；失败不重试，避免一次错误消耗两次账号配额。 */
+    private suspend fun searchWorkBuddy(
+        settings: WebSearchSettings,
+        keyword: String,
+        query: AiWebSearchQuery,
+    ): AiWebSearchResult {
+        val maxResults = (query.maxResults ?: settings.maxResults)
+            .coerceIn(WebSearchSettings.MIN_RESULTS, WebSearchSettings.MAX_RESULTS)
+        val hits = workBuddyGateway.webSearch(keyword, maxResults)
+        return AiWebSearchResult(
+            query = keyword,
+            hits = hits.map { hit ->
+                AiWebSearchHit(
+                    title = hit.title,
+                    url = hit.url,
+                    content = hit.snippet,
+                )
+            },
+        )
     }
 
     private suspend fun searchTavily(

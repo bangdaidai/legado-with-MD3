@@ -601,6 +601,19 @@ data class AiGenerateRequest(
      */
     val readOnlyTools: Boolean = true,
     /**
+     * 不暴露给模型的工具名。角色识别等任务不需要整章通读能力时，
+     * 在这里剔除对应工具，避免模型反复翻正文。
+     */
+    val excludedTools: Set<String> = emptySet(),
+    /**
+     * 工具循环硬上限（0 = 不限）：
+     * - [maxToolRounds]：最多执行几轮工具调用，达到后下一轮不再下发工具，强制模型收敛到最终回答；
+     * - [maxToolCalls]：最多实际执行几次工具调用，超出预算的调用直接返回错误提示。
+     * 对话等交互任务保持不限；后台识别任务设置预算，防止读正文读到看门狗超时。
+     */
+    val maxToolRounds: Int = 0,
+    val maxToolCalls: Int = 0,
+    /**
      * Stable identifier of the conversation this request belongs to. Providers that route/cache by
      * a session header (e.g. OpenCode Go) send it as `x-opencode-session`; `null` for one-shot
      * background tasks.

@@ -29,7 +29,7 @@ import io.legado.app.ui.widget.components.card.NormalCard
  * 取代「女 · 温柔 · 活泼」式的纯文本拼接。
  */
 
-/** 彩色圆角小标签；压扁贴行（10sp/1dp 上下内边距）避免把标题行撑高，长文本截断。 */
+/** 彩色圆角小标签；压扁贴行（10sp/13sp 行高）避免把标题行撑高，长文本截断。 */
 @Composable
 fun VoiceTraitTag(
     text: String,
@@ -41,10 +41,11 @@ fun VoiceTraitTag(
         text = text,
         modifier = modifier
             .widthIn(max = 112.dp)
-            .background(container, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .background(container, RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         color = content,
         fontSize = 10.sp,
+        lineHeight = 13.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

@@ -582,7 +582,7 @@ val appModule = module {
     single<AiPromptPresetGateway> { AiPromptPresetRepository(get()) }
     single { AiLogRepository() }
     single<WebSearchSettingsGateway> { WebSearchSettingsRepository() }
-    single<AiWebSearchGateway> { WebSearchRepository(get(), get()) }
+    single<AiWebSearchGateway> { WebSearchRepository(get(), get(), get()) }
     single<WorkBuddyGateway> {
         WorkBuddyRepository(onAccountsChanged = { get<ScheduledTaskCoordinator>().refresh() })
     }

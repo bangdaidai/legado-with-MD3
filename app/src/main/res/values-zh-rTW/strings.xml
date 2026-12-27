@@ -2463,6 +2463,7 @@
     <string name="selection_mode">選擇模式</string>
     <string name="folder_layout_mode">資料夾佈局模式</string>
     <string name="list_cover_width">列表封面寬度</string>
+    <string name="list_cover_inset">列表封面邊距</string>
     <string name="folder_list_style">資料夾列表樣式</string>
     <string name="horizontal_cover_count">水平封面數量</string>
     <string name="grid_cover_width">網格封面寬度</string>

@@ -2680,6 +2680,7 @@
     <string name="selection_mode">Selection Mode</string>
     <string name="folder_layout_mode">Folder Layout Mode</string>
     <string name="list_cover_width">List Cover Width</string>
+    <string name="list_cover_inset">List Cover Margin</string>
     <string name="folder_list_style">Folder List Style</string>
     <string name="horizontal_cover_count">Horizontal Cover Count</string>
     <string name="grid_cover_width">Grid Cover Width</string>
@@ -3634,7 +3635,7 @@
     <string name="ai_identify_characters_save">Save selected characters</string>
     <string name="ai_prompt_task_identify_characters">Character Identification</string>
     <string name="ai_prompt_task_identify_characters_desc">Read downloaded chapters and suggest stable character profiles</string>
-    <string name="ai_prompt_default_identify_characters">Use read-only tools to inspect downloaded local chapters and existing characters. Return JSON only: {"characters":[{"name":string,"aliases":[string],"voiceGender":"male|female|unknown","voiceAgeBand":"child|teen|young_adult|adult|elderly|unknown","role":"male_lead|female_lead|male_supporting|female_supporting|","personality":string,"summary":string,"evidence":string,"confidence":number}]}. Do not create pronouns, generic titles, or one-off passers-by as characters. Use unknown rather than guessing. Do not duplicate existing names or aliases.</string>
+    <string name="ai_prompt_default_identify_characters">Prefer web search results and your own knowledge to identify the main characters; use read-only local book tools only for targeted verification by character name or keyword, never to read chapters sequentially or page through the whole book. Return JSON only: {"characters":[{"name":string,"aliases":[string],"voiceGender":"male|female|unknown","voiceAgeBand":"child|teen|young_adult|adult|elderly|unknown","role":"male_lead|female_lead|male_supporting|female_supporting|","personality":string,"summary":string,"evidence":string,"confidence":number}]}. Do not create pronouns, generic titles, or one-off passers-by as characters. Use unknown rather than guessing. Do not duplicate existing names or aliases.</string>
     <string name="ai_prompt_task_bookshelf_auto_group">Bookshelf Auto-group</string>
     <string name="ai_prompt_task_bookshelf_auto_group_desc">Build a coherent grouping plan from public bookshelf metadata</string>
     <string name="ai_prompt_default_bookshelf_auto_group">You are a bookshelf organization assistant. Build one coherent grouping system for the user\'s whole bookshelf based on each book\'s content type.</string>
@@ -4117,15 +4118,18 @@
     <string name="ai_web_search_depth">Search depth</string>
     <string name="ai_web_search_depth_advanced">Advanced (higher cost)</string>
     <string name="ai_web_search_depth_basic">Basic</string>
-    <string name="ai_web_search_desc">Tavily / AnySearch search, used for models without built-in web search</string>
+    <string name="ai_web_search_desc">Tavily / AnySearch / WorkBuddy search, used for models without built-in web search</string>
     <string name="ai_web_search_enable">Enable web search</string>
     <string name="ai_web_search_enable_desc">Author names, book titles and questions will be sent to Tavily</string>
     <string name="ai_web_search_enable_desc_anysearch">Author names, book titles and questions will be sent to AnySearch</string>
+    <string name="ai_web_search_enable_desc_workbuddy">Uses the signed-in WorkBuddy account\'s search quota</string>
     <string name="ai_web_search_key_required">Enter the API key first</string>
+    <string name="ai_web_search_workbuddy_login_required">Sign in to WorkBuddy first</string>
     <string name="ai_web_search_max_results">Max results</string>
     <string name="ai_web_search_provider">Provider</string>
     <string name="ai_web_search_provider_anysearch">AnySearch</string>
     <string name="ai_web_search_provider_tavily">Tavily</string>
+    <string name="ai_web_search_provider_workbuddy">WorkBuddy</string>
     <string name="ai_web_search_service">Search Service</string>
     <string name="ai_web_search_test">Test search</string>
     <string name="ai_web_search_test_desc">Runs a real request and consumes quota</string>

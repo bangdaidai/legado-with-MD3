@@ -49,6 +49,7 @@ object BookshelfConfig {
     val bookshelfGroupListStyle get() = settings.bookshelfGroupListStyle
     val bookshelfGroupCoverCount get() = settings.bookshelfGroupCoverCount
     val bookshelfListCoverWidth get() = settings.bookshelfListCoverWidth
+    val bookshelfListCoverInset get() = settings.bookshelfListCoverInset
     val bookshelfGridCoverWidth get() = settings.bookshelfGridCoverWidth
     val bookshelfSearchActionDirectToSearch get() = settings.bookshelfSearchActionDirectToSearch
     val autoRefreshBook get() = settings.autoRefreshBook

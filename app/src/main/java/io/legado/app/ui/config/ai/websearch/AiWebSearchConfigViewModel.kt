@@ -96,7 +96,12 @@ class AiWebSearchConfigViewModel(
     private fun runTestSearch() {
         if (_uiState.value.testing) return
         if (!aiWebSearchGateway.isConfigured) {
-            emitMessage(appCtx.getString(R.string.ai_web_search_key_required))
+            val messageRes = if (_uiState.value.settings.provider == WebSearchSettings.PROVIDER_WORKBUDDY) {
+                R.string.ai_web_search_workbuddy_login_required
+            } else {
+                R.string.ai_web_search_key_required
+            }
+            emitMessage(appCtx.getString(messageRes))
             return
         }
         _uiState.update { it.copy(testing = true) }

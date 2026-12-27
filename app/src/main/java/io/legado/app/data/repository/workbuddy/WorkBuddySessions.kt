@@ -10,6 +10,7 @@ import io.legado.app.domain.model.WorkBuddyCredits
 import io.legado.app.domain.model.WorkBuddyException
 import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.WorkBuddyModel
+import io.legado.app.domain.model.WorkBuddyWebSearchHit
 import io.legado.app.help.http.await
 import io.legado.app.help.http.hasUserInfo
 import io.legado.app.utils.GSON
@@ -38,6 +39,7 @@ import kotlin.time.TimeSource
 internal const val WORK_BUDDY_API = "https://copilot.tencent.com"
 internal const val WORK_BUDDY_CHAT_PATH = "/v2/chat/completions"
 internal const val WORK_BUDDY_MODELS_PATH = "/console/enterprises/personal/models"
+internal const val WORK_BUDDY_SEARCH_PATH = "/agenttool/v1/search"
 internal const val WORK_BUDDY_CREDITS_URL = "https://www.codebuddy.cn/v2/billing/meter/get-user-resource"
 internal const val WORK_BUDDY_CHECK_IN_STATUS_PATH = "/v2/billing/meter/checkin-activity-status"
 internal const val WORK_BUDDY_CHECK_IN_PATH = "/v2/billing/meter/daily-checkin"
@@ -166,6 +168,27 @@ internal class WorkBuddySessions(
                 workBuddyRequest(WORK_BUDDY_MODELS_PATH).workBuddyAuthorization(credentials).build(),
             )
             parseWorkBuddyModels(reply.workBuddyData())
+        }
+
+    /**
+     * agenttool 网页搜索：与 WorkBuddy CLI WebSearchTool 同一接口，消耗账号搜索日配额。
+     * 不复用 chat 的流式客户端；authClient 的 20s 总超时与官方 CLI 对齐。
+     * 不做自动重试，避免一次失败扣两次配额；401 由 [withAccount] 刷新令牌后重发一次。
+     */
+    suspend fun webSearch(id: String?, query: String, maxResults: Int): List<WorkBuddyWebSearchHit> =
+        withAccount(id) { credentials ->
+            val keyword = query.trim()
+            require(keyword.isNotBlank()) { "搜索关键词不能为空" }
+            val payload = JsonObject().apply {
+                addProperty("query", keyword)
+                addProperty("type", "text2text")
+                addProperty("max_results", maxResults.coerceIn(1, 20))
+            }
+            val request = workBuddyJsonRequest(credentials.webSearchBaseUrl() + WORK_BUDDY_SEARCH_PATH)
+                .workBuddyAuthorization(credentials)
+                .post(jsonBody(payload))
+                .build()
+            parseWorkBuddyWebSearch(authClient.readJson(request))
         }
 
     suspend fun queryCredits(id: String?): WorkBuddyCredits =

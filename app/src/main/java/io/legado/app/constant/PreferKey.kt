@@ -411,6 +411,7 @@ object PreferKey {
     const val bookshelfGroupListStyle = "bookshelfGroupListStyle"
     const val bookshelfGroupCoverCount = "bookshelfGroupCoverCount"
     const val bookshelfListCoverWidth = "bookshelfListCoverWidth"
+    const val bookshelfListCoverInset = "bookshelfListCoverInset"
     const val bookshelfGridCoverWidth = "bookshelfGridCoverWidth"
     const val bookshelfGridFixedColumns = "bookshelfGridFixedColumns"
     const val bookshelfGridFixedCoverWidth = "bookshelfGridFixedCoverWidth"

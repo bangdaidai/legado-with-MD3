@@ -48,6 +48,12 @@ data class WorkBuddyCheckInResult(
     val awardedCredits: Long? = null,
 )
 
+data class WorkBuddyWebSearchHit(
+    val title: String,
+    val url: String,
+    val snippet: String,
+)
+
 data class WorkBuddyModel(
     val id: String,
     val name: String,

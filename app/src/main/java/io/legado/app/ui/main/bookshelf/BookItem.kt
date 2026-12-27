@@ -260,7 +260,11 @@ fun BookshelfListItem(
                         )
                         .width(coverWidth.dp)
                 ) {
-                    BookshelfItemCover(coverShadow = coverShadow, cover = cover)
+                    BookshelfItemCover(
+                        coverShadow = coverShadow,
+                        cover = cover,
+                        inset = settings.bookshelfListCoverInset.dp,
+                    )
                 }
                 Column(
                     modifier = Modifier
@@ -435,12 +439,14 @@ private fun BookshelfItemCover(
     cover: @Composable (Modifier) -> Unit,
     /** 沉浸网格：不留内边距、不做圆角，封面之间的唯一间隙交给外层 1dp 间距。 */
     immersive: Boolean = false,
+    /** 封面四周内边距；列表模式走设置项，网格沿用 [BookshelfCoverInnerInset]。 */
+    inset: Dp = BookshelfCoverInnerInset,
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
 ) {
     val shape = if (immersive) RectangleShape else RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
-            .padding(if (immersive) 0.dp else BookshelfCoverInnerInset)
+            .padding(if (immersive) 0.dp else inset)
             .fillMaxWidth()
             .aspectRatio(5f / 7f)
             .then(if (coverShadow) Modifier.shadow(4.dp, shape) else Modifier)

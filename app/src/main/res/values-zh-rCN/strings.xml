@@ -2656,6 +2656,7 @@
     <string name="selection_mode">选择模式</string>
     <string name="folder_layout_mode">文件夹布局模式</string>
     <string name="list_cover_width">列表封面宽度</string>
+    <string name="list_cover_inset">列表封面边距</string>
     <string name="folder_list_style">文件夹列表样式</string>
     <string name="horizontal_cover_count">横排封面数量</string>
     <string name="grid_cover_width">网格封面宽度</string>
@@ -3631,7 +3632,7 @@
     <string name="ai_identify_characters_save">保存选中的人物</string>
     <string name="ai_prompt_task_identify_characters">人物识别</string>
     <string name="ai_prompt_task_identify_characters_desc">读取已下载章节并建议稳定的人物档案</string>
-    <string name="ai_prompt_default_identify_characters">使用只读工具查看已下载的本地章节和既有人物。只返回 JSON：{"characters":[{"name":string,"aliases":[string],"voiceGender":"male|female|unknown","voiceAgeBand":"child|teen|young_adult|adult|elderly|unknown","role":"male_lead|female_lead|male_supporting|female_supporting|","personality":string,"summary":string,"evidence":string,"confidence":number}]}。不要把代词、泛称谓或一次性路人识别为人物；不确定时使用 unknown；不要与已有姓名或别名重复。</string>
+    <string name="ai_prompt_default_identify_characters">优先依据联网检索结果和自身知识识别主要人物；只读本地工具仅用于按人物名或关键词抽查核验，不要逐章通读全书。只返回 JSON：{"characters":[{"name":string,"aliases":[string],"voiceGender":"male|female|unknown","voiceAgeBand":"child|teen|young_adult|adult|elderly|unknown","role":"male_lead|female_lead|male_supporting|female_supporting|","personality":string,"summary":string,"evidence":string,"confidence":number}]}。不要把代词、泛称谓或一次性路人识别为人物；不确定时使用 unknown；不要与已有姓名或别名重复。</string>
     <string name="ai_prompt_task_bookshelf_auto_group">书架自动分组</string>
     <string name="ai_prompt_task_bookshelf_auto_group_desc">根据公开书架信息生成一致的分组方案</string>
     <string name="ai_prompt_default_bookshelf_auto_group">你是阅读应用的书架整理助手，请按照书籍内容类型，为用户的整个书架建立一致、清晰的分组体系。</string>
@@ -4114,15 +4115,18 @@
     <string name="ai_web_search_depth">检索深度</string>
     <string name="ai_web_search_depth_advanced">深度（更贵）</string>
     <string name="ai_web_search_depth_basic">基础</string>
-    <string name="ai_web_search_desc">Tavily / AnySearch 检索，给没有自带联网的模型兜底</string>
+    <string name="ai_web_search_desc">Tavily / AnySearch / WorkBuddy 积分检索，给没有自带联网的模型兜底</string>
     <string name="ai_web_search_enable">启用联网搜索</string>
     <string name="ai_web_search_enable_desc">作者名、书名和提问会被发送给 Tavily</string>
     <string name="ai_web_search_enable_desc_anysearch">作者名、书名和提问会被发送给 AnySearch</string>
+    <string name="ai_web_search_enable_desc_workbuddy">使用当前选中的 WorkBuddy 账号积分检索，会消耗该账号的搜索额度</string>
     <string name="ai_web_search_key_required">请先填写 API 密钥</string>
+    <string name="ai_web_search_workbuddy_login_required">请先登录 WorkBuddy 账号</string>
     <string name="ai_web_search_max_results">结果条数</string>
     <string name="ai_web_search_provider">服务商</string>
     <string name="ai_web_search_provider_anysearch">AnySearch</string>
     <string name="ai_web_search_provider_tavily">Tavily</string>
+    <string name="ai_web_search_provider_workbuddy">WorkBuddy 积分</string>
     <string name="ai_web_search_service">检索服务</string>
     <string name="ai_web_search_test">测试检索</string>
     <string name="ai_web_search_test_desc">会真实发一次请求并消耗额度</string>

@@ -37,6 +37,8 @@ class AiToolAwareGenerationUseCase(
         val provider = request.model.provider
         val model = request.model
         var currentRequest = request.let { if (it.readOnlyTools) it.withReadOnlyTools() else it }
+        var completedToolRounds = 0
+        var executedToolCalls = 0
         var lastError: String? = null
         var cancelled = false
         var success = false
@@ -71,20 +73,36 @@ class AiToolAwareGenerationUseCase(
                 }
 
                 val toolCalls = toolTrace.pendingToolCalls()
-                if (toolCalls.isEmpty()) {
+                // 没有可用工具时若模型仍吐出 toolCall，直接收尾，避免执行未知工具死循环
+                if (toolCalls.isEmpty() || currentRequest.tools.isEmpty()) {
                     success = true
                     return@flow
                 }
 
+                val roundLimit = currentRequest.maxToolRounds
+                val callLimit = currentRequest.maxToolCalls
                 val toolResultMessages = toolCalls.map { toolCall ->
-                    val result = aiToolGateway.execute(toolCall)
-                    AiMessage(
-                        role = AiMessageRole.TOOL,
-                        content = result.content.truncateToolOutput(),
-                        toolCallId = result.callId,
-                        name = result.name,
-                    )
+                    if (callLimit > 0 && executedToolCalls >= callLimit) {
+                        AiMessage(
+                            role = AiMessageRole.TOOL,
+                            content = TOOL_BUDGET_EXHAUSTED_RESULT,
+                            toolCallId = toolCall.id,
+                            name = toolCall.name,
+                        )
+                    } else {
+                        executedToolCalls++
+                        val result = aiToolGateway.execute(toolCall)
+                        AiMessage(
+                            role = AiMessageRole.TOOL,
+                            content = result.content.truncateToolOutput(),
+                            toolCallId = result.callId,
+                            name = result.name,
+                        )
+                    }
                 }
+                completedToolRounds++
+                val budgetExhausted = (roundLimit > 0 && completedToolRounds >= roundLimit) ||
+                    (callLimit > 0 && executedToolCalls >= callLimit)
                 currentRequest = currentRequest.copy(
                     messages = currentRequest.messages +
                         AiMessage(
@@ -92,7 +110,10 @@ class AiToolAwareGenerationUseCase(
                             content = roundContent.toString(),
                             toolCalls = toolCalls,
                         ) +
-                        toolResultMessages,
+                        toolResultMessages +
+                        if (budgetExhausted) listOf(TOOL_BUDGET_MESSAGE) else emptyList<AiMessage>(),
+                    // 预算用尽后不再下发工具，下一轮只能直接产出最终回答
+                    tools = if (budgetExhausted) emptyList() else currentRequest.tools,
                 )
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -140,6 +161,7 @@ class AiToolAwareGenerationUseCase(
 
     private fun AiGenerateRequest.withReadOnlyTools(): AiGenerateRequest {
         val readOnlyTools = aiToolGateway.availableTools()
+            .filterNot { it.name in excludedTools }
             .filterNot { aiToolGateway.requiresConfirmation(it.name) }
         if (readOnlyTools.isEmpty()) return this
         return copy(
@@ -170,6 +192,15 @@ class AiToolAwareGenerationUseCase(
 
     companion object {
         const val CACHE_PROMPT_VERSION = "tool-aware-generation-v1"
+
+        private const val TOOL_BUDGET_EXHAUSTED_RESULT =
+            """{"error":"Tool call budget exhausted. Stop calling tools and return the final answer now using the information already gathered."}"""
+
+        private val TOOL_BUDGET_MESSAGE = AiMessage(
+            role = AiMessageRole.SYSTEM,
+            content = "Tool call budget reached. Do not call any more tools. Return the final answer now, " +
+                "following the original task output format, using only the information already gathered.",
+        )
 
         private val TOOL_CONTEXT_MESSAGE = AiMessage(
             role = AiMessageRole.SYSTEM,

@@ -520,6 +520,7 @@ object BackupConfig {
         PreferKey.bookshelfGroupListStyle,
         PreferKey.bookshelfGroupCoverCount,
         PreferKey.bookshelfListCoverWidth,
+        PreferKey.bookshelfListCoverInset,
         PreferKey.bookshelfGridCoverWidth,
         PreferKey.bookshelfGridFixedColumns,
         PreferKey.bookshelfGridFixedCoverWidth,

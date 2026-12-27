@@ -85,11 +85,13 @@ fun AiWebSearchConfigScreen(
 
     val settings = state.settings
     val isAnySearch = settings.provider == WebSearchSettings.PROVIDER_ANYSEARCH
+    val isWorkBuddy = settings.provider == WebSearchSettings.PROVIDER_WORKBUDDY
     val providerValues = WebSearchSettings.providers.toTypedArray()
     // 显示名顺序必须与 WebSearchSettings.providers 一致
     val providerEntries = arrayOf(
         stringResource(R.string.ai_web_search_provider_tavily),
-        stringResource(R.string.ai_web_search_provider_anysearch)
+        stringResource(R.string.ai_web_search_provider_anysearch),
+        stringResource(R.string.ai_web_search_provider_workbuddy)
     )
     val topicValues = WebSearchSettings.topics.toTypedArray()
     val topicEntries = arrayOf(
@@ -137,46 +139,48 @@ fun AiWebSearchConfigScreen(
                     SwitchSettingItem(
                         title = stringResource(R.string.ai_web_search_enable),
                         description = stringResource(
-                            if (isAnySearch) {
-                                R.string.ai_web_search_enable_desc_anysearch
-                            } else {
-                                R.string.ai_web_search_enable_desc
+                            when {
+                                isAnySearch -> R.string.ai_web_search_enable_desc_anysearch
+                                isWorkBuddy -> R.string.ai_web_search_enable_desc_workbuddy
+                                else -> R.string.ai_web_search_enable_desc
                             }
                         ),
                         checked = settings.enabled,
                         onCheckedChange = { onIntent(AiWebSearchConfigIntent.SetEnabled(it)) }
                     )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_web_search_api_key),
-                        description = if (settings.apiKey.isBlank()) {
-                            stringResource(
-                                if (isAnySearch) {
-                                    R.string.ai_web_search_api_key_hint_anysearch
-                                } else {
-                                    R.string.ai_web_search_api_key_hint
-                                }
-                            )
-                        } else {
-                            stringResource(R.string.ai_web_search_api_key_set)
-                        },
-                        onClick = {
-                            apiKeyDraft = settings.apiKey
-                            apiKeyVisible = false
-                            showApiKeyDialog = true
-                        }
-                    )
-                    InputSettingItem(
-                        title = stringResource(R.string.ai_web_search_base_url),
-                        value = settings.baseUrl,
-                        defaultValue = WebSearchSettings.defaultBaseUrlFor(settings.provider),
-                        onConfirm = { onIntent(AiWebSearchConfigIntent.SetBaseUrl(it)) }
-                    )
+                    if (!isWorkBuddy) {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.ai_web_search_api_key),
+                            description = if (settings.apiKey.isBlank()) {
+                                stringResource(
+                                    if (isAnySearch) {
+                                        R.string.ai_web_search_api_key_hint_anysearch
+                                    } else {
+                                        R.string.ai_web_search_api_key_hint
+                                    }
+                                )
+                            } else {
+                                stringResource(R.string.ai_web_search_api_key_set)
+                            },
+                            onClick = {
+                                apiKeyDraft = settings.apiKey
+                                apiKeyVisible = false
+                                showApiKeyDialog = true
+                            }
+                        )
+                        InputSettingItem(
+                            title = stringResource(R.string.ai_web_search_base_url),
+                            value = settings.baseUrl,
+                            defaultValue = WebSearchSettings.defaultBaseUrlFor(settings.provider),
+                            onConfirm = { onIntent(AiWebSearchConfigIntent.SetBaseUrl(it)) }
+                        )
+                    }
                 }
             }
 
             item {
                 SplicedColumnGroup(title = stringResource(R.string.ai_param_setting)) {
-                    if (!isAnySearch) {
+                    if (!isAnySearch && !isWorkBuddy) {
                         DropdownListSettingItem(
                             title = stringResource(R.string.ai_web_search_topic),
                             selectedValue = settings.topic,

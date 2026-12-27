@@ -165,7 +165,9 @@ class CloudTtsViewModel(
                     unsynced.forEach { syncedCatalogEngineIds += it.id }
                     viewModelScope.launch(Dispatchers.IO) {
                         val changed = unsynced.sumOf { syncCustomEngineVoices(it).syncedCount }
-                        if (changed > 0) viewModelScope.launch { pruneAndPublish() }
+                        // 音色入库后再归池：init 里的 autoAssign 可能在同步完成前就跑完了
+                        val autoJoined = VoicePoolStore.autoAssignByTags()
+                        if (changed > 0 || autoJoined > 0) viewModelScope.launch { pruneAndPublish() }
                     }
                 }
             }

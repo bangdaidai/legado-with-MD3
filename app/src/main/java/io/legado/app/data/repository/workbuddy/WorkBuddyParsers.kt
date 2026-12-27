@@ -5,10 +5,12 @@ import com.google.gson.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import io.legado.app.domain.model.WorkBuddyCheckIn
 import io.legado.app.domain.model.WorkBuddyCheckInStatus
+import io.legado.app.domain.model.WorkBuddyCredentials
 import io.legado.app.domain.model.WorkBuddyCredits
 import io.legado.app.domain.model.WorkBuddyException
 import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.WorkBuddyModel
+import io.legado.app.domain.model.WorkBuddyWebSearchHit
 import io.legado.app.help.http.hasUserInfo
 import java.time.Instant
 import java.time.LocalDateTime
@@ -68,7 +70,46 @@ internal fun JsonObject.workBuddyDomain(): String? = headerValue("domain")?.let 
 
 internal fun isWorkBuddyHost(host: String) =
     host == "copilot.tencent.com" || host == "codebuddy.cn" || host.endsWith(".codebuddy.cn") ||
-        host == "workbuddy.cn" || host.endsWith(".workbuddy.cn")
+        host == "workbuddy.cn" || host.endsWith(".workbuddy.cn") ||
+        host == "workbuddy.ai" || host.endsWith(".workbuddy.ai")
+
+/** WorkBuddy 搜索配额耗尽（日配额，账号级）业务码。 */
+internal const val WORK_BUDDY_SEARCH_QUOTA_CODE = 15001
+
+/** agenttool 搜索按账号所在域分流；缺省走 CN。 */
+internal fun WorkBuddyCredentials.webSearchBaseUrl(): String =
+    if (domain?.lowercase()?.let { it == "workbuddy.ai" || it.endsWith(".workbuddy.ai") } == true) {
+        "https://www.workbuddy.ai"
+    } else {
+        "https://www.workbuddy.cn"
+    }
+
+/**
+ * 解析 agenttool 搜索信封：成功时顶层 `results`，失败时 `code != 0`。
+ * 15001 是账号级日配额耗尽，按永久失败上抛并带上业务码，方便调用方提示换天或换服务。
+ */
+internal fun parseWorkBuddyWebSearch(root: JsonObject): List<WorkBuddyWebSearchHit> {
+    val code = workBuddyJsonCode(root)
+    if (code != null && code != 0) {
+        val detail = root.stringOrNull("msg")
+        val message = when {
+            code == WORK_BUDDY_SEARCH_QUOTA_CODE ->
+                "WorkBuddy 搜索额度已用完，可明天再试或改用其他搜索服务"
+            detail != null -> "WorkBuddy 搜索被拒绝 (#$code)：$detail"
+            else -> "WorkBuddy 搜索被拒绝 (#$code)"
+        }
+        throw WorkBuddyException(message, WorkBuddyFailureKind.PERMANENT, providerCode = code)
+    }
+    val results = root.arrayOrNull("results") ?: return emptyList()
+    return results.filterIsInstance<JsonObject>().mapNotNull { item ->
+        val url = item.stringOrNull("url") ?: return@mapNotNull null
+        WorkBuddyWebSearchHit(
+            title = item.stringOrNull("title") ?: url,
+            url = url,
+            snippet = item.stringOrNull("snippet").orEmpty(),
+        )
+    }
+}
 
 /** 只接受 cli agent 提供的、可用于对话的在线模型。 */
 internal fun parseWorkBuddyModels(data: JsonObject): List<WorkBuddyModel> {

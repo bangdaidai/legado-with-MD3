@@ -552,6 +552,16 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactSliderSettingItem(
+                        title = stringResource(R.string.list_cover_inset),
+                        value = settings.bookshelfListCoverInset.toFloat(),
+                        valueRange = 0f..16f,
+                        steps = 16,
+                        onValueChange = { value ->
+                            onUpdate { it.copy(bookshelfListCoverInset = value.toInt()) }
+                        }
+                    )
+
+                    CompactSliderSettingItem(
                         title = stringResource(R.string.number_rows_columns),
                         value = listColCount.toFloat(),
                         valueRange = 1f..5f,

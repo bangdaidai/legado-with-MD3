@@ -608,6 +608,9 @@ class MultiRoleRuleViewModel(
 
     private fun refreshPools() {
         execute {
+            // 进池页先补齐未归池音色的自动归类（幂等：只处理尚无池归属的），
+            // 否则引擎页同步出来的几百条目录音色要等下一次进引擎页才会归池
+            VoicePoolStore.autoAssignByTags()
             val pools = VoicePoolStore.listPools()
             val groups = VoicePoolStore.listGroups()
             val unassigned = loadUnassignedVoices()

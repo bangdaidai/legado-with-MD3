@@ -8,6 +8,7 @@ import io.legado.app.domain.model.WorkBuddyCheckInResult
 import io.legado.app.domain.model.WorkBuddyCredentials
 import io.legado.app.domain.model.WorkBuddyCredits
 import io.legado.app.domain.model.WorkBuddyModel
+import io.legado.app.domain.model.WorkBuddyWebSearchHit
 import splitties.init.appCtx
 
 /** 平台侧 WorkBuddy 能力装配；凭据留在加密文件，当前选中账号 ID 单独保存。 */
@@ -57,6 +58,13 @@ internal class WorkBuddyRepository(
 
     override suspend fun listModels(): List<WorkBuddyModel> =
         sessions.listModels(selectedAccountId())
+
+    override suspend fun webSearch(
+        query: String,
+        maxResults: Int,
+        accountId: String?,
+    ): List<WorkBuddyWebSearchHit> =
+        sessions.webSearch(accountId ?: selectedAccountId(), query, maxResults)
 
     override suspend fun credentials(accountId: String?): WorkBuddyCredentials =
         sessions.credentials(accountId ?: selectedAccountId())
