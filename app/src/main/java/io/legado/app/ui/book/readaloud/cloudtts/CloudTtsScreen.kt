@@ -436,7 +436,8 @@ fun CloudTtsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                // 卡片贴边：标签行不再留 12dp，首个标签与卡片左沿对齐
+                                .padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             ToggleChip(
@@ -491,7 +492,6 @@ fun CloudTtsScreen(
                     } else {
                         VoiceCardItem(
                             title = voice.title,
-                            modifier = Modifier.padding(horizontal = 12.dp),
                             // 标签统一放在标题下方一行：与标题左对齐、按顺序排开，不再跟在名字后面浮动
                             scrollableTags = {
                                 val male = voice.gender == ReadAloudVoiceTraits.GENDER_MALE
@@ -596,7 +596,6 @@ fun CloudTtsScreen(
                         hasScript = false,
                         loginUrl = "",
                         onIntent = onIntent,
-                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
                 item { EngineSectionTitle(R.string.cloud_tts_http_engines) }
@@ -613,7 +612,6 @@ fun CloudTtsScreen(
                         hasScript = engine.hasScript,
                         loginUrl = engine.loginUrl,
                         onIntent = onIntent,
-                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
                 item { EngineSectionTitle(R.string.cloud_tts_system_engines) }
@@ -630,7 +628,6 @@ fun CloudTtsScreen(
                         hasScript = false,
                         loginUrl = "",
                         onIntent = onIntent,
-                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
             }
@@ -887,7 +884,6 @@ private fun EngineCard(
     hasScript: Boolean,
     loginUrl: String,
     onIntent: (CloudTtsIntent) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val actions = buildList {
         add(
@@ -926,7 +922,6 @@ private fun EngineCard(
     }.toPersistentList()
     VoiceCardItem(
         title = title,
-        modifier = modifier,
         tags = if (selectedDefault) {
             {
                 VoiceTraitTag(text = stringResource(R.string.cloud_tts_default_engine_marker))
@@ -1828,7 +1823,7 @@ private fun TtsVoicePresetEditorContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .padding(vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 ToggleChip(
@@ -1862,7 +1857,6 @@ private fun TtsVoicePresetEditorContent(
                         val isBatchSelected = voice.id in editor.selectedVoiceIds
                         VoiceCardItem(
                             title = titleText,
-                            modifier = Modifier.padding(horizontal = 12.dp),
                             // 标签统一放到标题下方一行，左对齐、去重，避免与第一行重复占用两行
                             scrollableTags = {
                                 val rows = buildList {
