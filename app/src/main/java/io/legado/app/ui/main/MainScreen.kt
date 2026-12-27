@@ -202,6 +202,7 @@ fun MainScreen(
     onNavigateToDictRule: () -> Unit,
     onNavigateToTxtTocRule: () -> Unit,
     onNavigateToAllBookmark: () -> Unit,
+    onNavigateToScheduledTasks: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onMainDestinationChanged: () -> Unit = {},
     onNavigationRailWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit = {},
@@ -863,6 +864,7 @@ fun MainScreen(
                                         PrefClickEvent.OpenDictRule -> onNavigateToDictRule()
                                         PrefClickEvent.OpenTxtTocRule -> onNavigateToTxtTocRule()
                                         PrefClickEvent.OpenAllBookmark -> onNavigateToAllBookmark()
+                                        PrefClickEvent.OpenScheduledTasks -> onNavigateToScheduledTasks()
                                         else -> onIntent(MainUiIntent.HandlePreferenceClick(event))
                                     }
                                 }

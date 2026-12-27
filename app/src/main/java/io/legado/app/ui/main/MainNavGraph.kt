@@ -715,6 +715,9 @@ fun MainActivity.mainEntryProvider(
             onNavigateToAllBookmark = {
                 onNavigateToRoute(MainRouteAllBookmark)
             },
+            onNavigateToScheduledTasks = {
+                onNavigateToRoute(MainRouteScheduledTasks)
+            },
             onNavigateToAbout = {
                 onNavigateToRoute(MainRouteAbout)
             },
