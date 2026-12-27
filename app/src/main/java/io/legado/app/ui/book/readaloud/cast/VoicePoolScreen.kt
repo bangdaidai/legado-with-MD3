@@ -309,13 +309,6 @@ fun VoicePoolScreen(
             onSave = { onIntent(MultiRoleRuleIntent.SaveMemberPicker) },
             onDismiss = { onIntent(MultiRoleRuleIntent.DismissMemberPicker) },
         )
-        AssignVoiceDialog(
-            show = state.assignVoiceTarget != null,
-            voiceName = state.assignVoiceTarget?.displayName.orEmpty(),
-            choices = state.assignChoices,
-            onPick = { poolId -> onIntent(MultiRoleRuleIntent.ConfirmAssignVoice(poolId)) },
-            onDismiss = { onIntent(MultiRoleRuleIntent.DismissAssignVoice) },
-        )
     VoicePoolIoSheet(show = showIoSheet, onDismiss = { showIoSheet = false }, onIntent = onIntent)
     TtsServerImportDialog(
         preview = state.ttsServerPreview,
@@ -349,7 +342,9 @@ private fun voicePoolActions(onIntent: (MultiRoleRuleIntent) -> Unit) = CastPool
     onMemberQuery = { poolId, query ->
         onIntent(MultiRoleRuleIntent.UpdateMemberQuery(poolId, query))
     },
-    onAssignVoice = { voice -> onIntent(MultiRoleRuleIntent.ShowAssignVoicePicker(voice)) },
+    onAssignVoice = { voice, poolId ->
+        onIntent(MultiRoleRuleIntent.AssignVoice(voice, poolId))
+    },
 )
 
 /**

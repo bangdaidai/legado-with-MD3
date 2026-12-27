@@ -400,27 +400,12 @@ class MultiRoleRuleViewModel(
                 }
             }
 
-            is MultiRoleRuleIntent.ShowAssignVoicePicker -> _uiState.update {
-                it.copy(
-                    assignVoiceTarget = intent.voice,
-                    assignChoices = it.pools,
-                )
-            }
-
-            MultiRoleRuleIntent.DismissAssignVoice -> _uiState.update {
-                it.copy(assignVoiceTarget = null)
-            }
-
-            is MultiRoleRuleIntent.ConfirmAssignVoice -> {
-                val target = _uiState.value.assignVoiceTarget ?: return
-                execute {
-                    // setMembers 保证一音色一组：这条音色若原本在别的池，会先从那边挪出
-                    val merged = VoicePoolStore.memberVoiceIds(intent.poolId) + target.voiceId
-                    VoicePoolStore.setMembers(intent.poolId, merged)
-                    _uiState.update { it.copy(assignVoiceTarget = null) }
-                    refreshMembers(intent.poolId)
-                    refreshPools()
-                }
+            is MultiRoleRuleIntent.AssignVoice -> execute {
+                // setMembers 保证一音色一组：这条音色若原本在别的池，会先从那边挪出
+                val merged = VoicePoolStore.memberVoiceIds(intent.poolId) + intent.voice.voiceId
+                VoicePoolStore.setMembers(intent.poolId, merged)
+                refreshMembers(intent.poolId)
+                refreshPools()
             }
 
             is MultiRoleRuleIntent.DeleteCharacter -> execute {

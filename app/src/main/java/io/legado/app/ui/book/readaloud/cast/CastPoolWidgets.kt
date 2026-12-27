@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -58,11 +57,11 @@ import io.legado.app.ui.widget.components.EmptyMessage
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.TinySwitch
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
-import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallOutlinedButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.NormalCard
+import io.legado.app.ui.widget.components.card.resolveBaseCardShape
 import io.legado.app.ui.widget.components.checkBox.AppCheckbox
 import androidx.compose.material3.Checkbox
 import io.legado.app.ui.book.readaloud.cloudtts.VoiceCardItem
@@ -215,8 +214,8 @@ class CastPoolActions(
     val onMemberRemove: (String, String) -> Unit,
     /** (池 id, 筛选词) */
     val onMemberQuery: (String, String) -> Unit,
-    /** 未归池音色「归入声音池」；只有角色声音池页传，背景音乐池页不涉及。 */
-    val onAssignVoice: ((CastMemberUi) -> Unit)? = null,
+    /** 未归池音色在下拉里选中某个池（音色, 池 id）；只有角色声音池页传，背景音乐池页不涉及。 */
+    val onAssignVoice: ((CastMemberUi, String) -> Unit)? = null,
 )
 
 @Composable
@@ -317,7 +316,10 @@ fun PoolTreeList(
                             UnassignedVoiceRow(
                                 member = member,
                                 depth = row.depth,
-                                onAssign = { actions.onAssignVoice?.invoke(member) },
+                                choices = view.pools,
+                                onAssign = { poolId ->
+                                    actions.onAssignVoice?.invoke(member, poolId)
+                                },
                                 memberTrailing = memberTrailing,
                             )
                         }
@@ -797,8 +799,8 @@ fun castGroupOptions(groups: List<CastGroupRow>): List<CastOption> = buildList {
 }
 
 /**
- * 「未归池」段里的一条音色行：整行点击即弹「归入声音池」，行尾可挂试听（复用池页的
- * [io.legado.app.ui.book.readaloud.cast.VoicePoolScreen] 那个 memberTrailing）。
+ * 「未归池」段里的一条音色行：整行点击直接展开池下拉（选中即归入，不再先弹中间对话框），
+ * 行尾可挂试听（复用池页的 memberTrailing）。
  * 外壳与分组头同款 [NormalCard]：直接躺在 LazyColumn 顶层，不套卡片就跟周围一行张卡片
  * 的分组头/池卡对不上。行内是池内成员行同款结构（名字 + 引擎副行），只是没有勾选与删除
  * ——它还不属于任何池。
@@ -807,65 +809,12 @@ fun castGroupOptions(groups: List<CastGroupRow>): List<CastOption> = buildList {
 private fun UnassignedVoiceRow(
     member: CastMemberUi,
     depth: Int,
-    onAssign: () -> Unit,
+    choices: List<CastPoolRow>,
+    onAssign: (String) -> Unit,
     memberTrailing: (@Composable (CastMemberUi) -> Unit)? = null,
 ) {
-    NormalCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = (depth * 16).dp)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        cornerRadius = 14.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onAssign)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                AppText(
-                    text = member.displayName,
-                    style = LegadoTheme.typography.labelMediumEmphasized,
-                    color = LegadoTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // 与池内成员行同一份标签：还不知道该归哪个池时，标签就是唯一的判断依据
-                VoiceTraitTagStrip(
-                    gender = member.gender,
-                    language = member.language,
-                    style = member.style,
-                    tags = member.tags,
-                    engineName = member.engineName,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            memberTrailing?.invoke(member)
-            SmallPlainButton(
-                onClick = onAssign,
-                icon = Icons.Default.Add,
-                contentDescription = stringResource(R.string.cast_pool_assign_voice_title),
-            )
-        }
-    }
-}
-
-/**
- * 「归入声音池」对话框：下拉选一个池即归入（一音色一组，原池自动挪出），无确认步。
- *
- * 选项复用 App 统一下拉 [AppChoiceDropdown]：与音色编辑里的模型、风格选择同一套菜单样式，
- * 不再自绘一列裸文本行。池名后带分组名，同名池在不同分组下也能区分。
- */
-@Composable
-fun AssignVoiceDialog(
-    show: Boolean,
-    voiceName: String,
-    choices: List<CastPoolRow>,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
+    // 选项复用 App 统一下拉：与音色编辑里的模型、风格选择同一套菜单样式。
+    // 池名后带分组名，同名池在不同分组下也能区分。
     val options = remember(choices) {
         choices.map { pool ->
             AppChoiceOption(
@@ -878,48 +827,56 @@ fun AssignVoiceDialog(
             )
         }.toImmutableList()
     }
-    AppAlertDialog(
-        show = show,
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.cast_pool_assign_voice_title),
-        content = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppText(
-                    text = voiceName,
-                    style = LegadoTheme.typography.labelMedium,
-                    color = LegadoTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (choices.isEmpty()) {
-                    EmptyMessage(
-                        messageResId = R.string.cast_pool_assign_voice_empty,
-                        modifier = Modifier.fillMaxWidth(),
+    NormalCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = (depth * 16).dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        cornerRadius = 14.dp,
+    ) {
+        AppChoiceDropdown(
+            options = options,
+            selectedId = null,
+            onSelect = onAssign,
+            title = stringResource(R.string.cast_pool_assign_voice_title),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = options.isNotEmpty(),
+            compact = true,
+            triggerShape = resolveBaseCardShape(14.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    AppText(
+                        text = member.displayName,
+                        style = LegadoTheme.typography.labelMediumEmphasized,
+                        color = LegadoTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    AppChoiceDropdown(
-                        options = options,
-                        selectedId = null,
-                        onSelect = onPick,
-                        title = stringResource(R.string.cast_pool_assign_voice_title),
-                        modifier = Modifier.fillMaxWidth(),
-                        compact = true,
-                        triggerShape = IconButtonDefaults.extraSmallRoundShape,
-                    ) {
-                        MediumTonalButton(
-                            onClick = null,
-                            text = stringResource(R.string.regex_cast_pick_pool),
-                            icon = Icons.Default.ArrowDropDown,
-                            modifier = this.modifier.fillMaxWidth(),
-                        )
-                    }
+                    // 与池内成员行同一份标签：还不知道该归哪个池时，标签就是唯一的判断依据
+                    VoiceTraitTagStrip(
+                        gender = member.gender,
+                        language = member.language,
+                        style = member.style,
+                        tags = member.tags,
+                        engineName = member.engineName,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
+                memberTrailing?.invoke(member)
+                SmallPlainButton(
+                    onClick = null,
+                    icon = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.cast_pool_assign_voice_title),
+                )
             }
-        },
-        dismissText = stringResource(R.string.cancel),
-        onDismiss = onDismiss,
-    )
+        }
+    }
 }
 
 /**
