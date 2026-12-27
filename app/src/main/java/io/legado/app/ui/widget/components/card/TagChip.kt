@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -40,6 +41,7 @@ enum class TagChipSize {
  * @param showColoredBorder 为 true 时，用标签颜色绘制边框（优先级高于主题边框设置）
  * @param onClick 点击回调
  * @param onRemove 移除按钮回调（提供时会显示关闭图标）
+ * @param maxLines 单行上限，默认 1 行，超出省略，避免长标签把容器撑高
  */
 @Composable
 fun TagChip(
@@ -50,6 +52,7 @@ fun TagChip(
     onClick: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    maxLines: Int = 1,
 ) {
     val (horizontalPadding, verticalPadding) = if (size == TagChipSize.Small) {
         4.dp to 1.dp
@@ -115,6 +118,8 @@ fun TagChip(
                 LegadoTheme.typography.labelMedium
             },
             color = contentColor,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
         )
         if (onRemove != null) {
             Spacer(modifier = Modifier.width(4.dp))

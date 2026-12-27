@@ -78,6 +78,7 @@ import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.FabMenuItem
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.button.ToggleChip
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.filePicker.FilePickerSheet
 import io.legado.app.ui.widget.components.icon.AppIcon
@@ -438,25 +439,28 @@ fun CloudTtsScreen(
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            MediumTonalButton(
-                                onClick = { onIntent(CloudTtsIntent.SetVoiceCategoryFilter("")) },
+                            ToggleChip(
+                                label = stringResource(R.string.fish_voice_group_all),
                                 selected = state.voiceCategoryFilter.isEmpty(),
-                                text = stringResource(R.string.fish_voice_group_all),
+                                onToggle = { onIntent(CloudTtsIntent.SetVoiceCategoryFilter("")) },
+                                compact = true,
                             )
                             categoryKeys.forEach { key ->
-                                MediumTonalButton(
-                                    onClick = { onIntent(CloudTtsIntent.SetVoiceCategoryFilter(key)) },
+                                ToggleChip(
+                                    label = stringResource(fishVoiceCategoryLabel(key)),
                                     selected = state.voiceCategoryFilter == key,
-                                    text = stringResource(fishVoiceCategoryLabel(key)),
+                                    onToggle = { onIntent(CloudTtsIntent.SetVoiceCategoryFilter(key)) },
+                                    compact = true,
                                 )
                             }
                             if (hasOtherVoices) {
-                                MediumTonalButton(
-                                    onClick = {
+                                ToggleChip(
+                                    label = stringResource(R.string.no_group),
+                                    selected = state.voiceCategoryFilter == VOICE_CATEGORY_OTHER,
+                                    onToggle = {
                                         onIntent(CloudTtsIntent.SetVoiceCategoryFilter(VOICE_CATEGORY_OTHER))
                                     },
-                                    selected = state.voiceCategoryFilter == VOICE_CATEGORY_OTHER,
-                                    text = stringResource(R.string.no_group),
+                                    compact = true,
                                 )
                             }
                         }
@@ -487,71 +491,33 @@ fun CloudTtsScreen(
                     } else {
                         VoiceCardItem(
                             title = voice.title,
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             // 标签统一放在标题下方一行：与标题左对齐、按顺序排开，不再跟在名字后面浮动
                             scrollableTags = {
                                 val male = voice.gender == ReadAloudVoiceTraits.GENDER_MALE
-                                val palette = listOf(
-                                    LegadoTheme.colorScheme.secondaryContainer to
-                                        LegadoTheme.colorScheme.onSecondaryContainer,
-                                    LegadoTheme.colorScheme.tertiaryContainer to
-                                        LegadoTheme.colorScheme.onTertiaryContainer,
-                                    LegadoTheme.colorScheme.primaryContainer to
-                                        LegadoTheme.colorScheme.onPrimaryContainer,
-                                )
                                 val tags = buildList {
                                     if (voice.isDefaultNarrator) {
-                                        add(
-                                            stringResource(R.string.cloud_tts_default_narrator_marker) to
-                                                (LegadoTheme.colorScheme.primaryContainer to
-                                                    LegadoTheme.colorScheme.onPrimaryContainer)
-                                        )
+                                        add(stringResource(R.string.cloud_tts_default_narrator_marker))
                                     }
-                                    voice.genderLabel.takeIf(String::isNotBlank)?.let {
-                                        add(
-                                            (if (male) "♂" else "♀") to (if (male) {
-                                                LegadoTheme.colorScheme.primaryContainer to
-                                                    LegadoTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                LegadoTheme.colorScheme.secondaryContainer to
-                                                    LegadoTheme.colorScheme.onSecondaryContainer
-                                            })
-                                        )
+                                    if (voice.genderLabel.isNotBlank()) {
+                                        add(if (male) "♂" else "♀")
                                     }
                                     voice.categoryKey.takeIf(String::isNotBlank)?.let {
-                                        add(
-                                            stringResource(fishVoiceCategoryLabel(it)) to
-                                                (LegadoTheme.colorScheme.tertiaryContainer to
-                                                    LegadoTheme.colorScheme.onTertiaryContainer)
-                                        )
+                                        add(stringResource(fishVoiceCategoryLabel(it)))
                                     }
                                     voice.languageLabel.takeIf(String::isNotBlank)?.let {
-                                        add(
-                                            it.take(6) to
-                                                (LegadoTheme.colorScheme.tertiaryContainer to
-                                                    LegadoTheme.colorScheme.onTertiaryContainer)
-                                        )
+                                        add(it.take(6))
                                     }
                                     voice.styleLabel.takeIf(String::isNotBlank)?.let {
-                                        add(
-                                            it to
-                                                (LegadoTheme.colorScheme.surfaceVariant to
-                                                    LegadoTheme.colorScheme.onSurfaceVariant)
-                                        )
+                                        add(it)
                                     }
-                                    voice.secondaryTags.forEachIndexed { index, tag ->
-                                        val color = palette[index % palette.size]
-                                        add(tag to color)
-                                    }
+                                    addAll(voice.secondaryTags)
                                     voice.engineName.takeIf(String::isNotBlank)?.let {
-                                        add(
-                                            it to
-                                                (LegadoTheme.colorScheme.surfaceVariant to
-                                                    LegadoTheme.colorScheme.onSurfaceVariant)
-                                        )
+                                        add(it)
                                     }
-                                }.map { (text, color) -> Triple(text.trim(), color.first, color.second) }
-                                    .filter { it.first.isNotEmpty() }
-                                    .distinctBy { it.first.lowercase() }
+                                }.map(String::trim)
+                                    .filter(String::isNotEmpty)
+                                    .distinctBy(String::lowercase)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -560,12 +526,8 @@ fun CloudTtsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    tags.forEach { (text, container, content) ->
-                                        VoiceTraitTag(
-                                            text = text,
-                                            container = container,
-                                            content = content,
-                                        )
+                                    tags.forEach { text ->
+                                        VoiceTraitTag(text = text)
                                     }
                                 }
                             },
@@ -634,6 +596,7 @@ fun CloudTtsScreen(
                         hasScript = false,
                         loginUrl = "",
                         onIntent = onIntent,
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
                 item { EngineSectionTitle(R.string.cloud_tts_http_engines) }
@@ -650,6 +613,7 @@ fun CloudTtsScreen(
                         hasScript = engine.hasScript,
                         loginUrl = engine.loginUrl,
                         onIntent = onIntent,
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
                 item { EngineSectionTitle(R.string.cloud_tts_system_engines) }
@@ -666,6 +630,7 @@ fun CloudTtsScreen(
                         hasScript = false,
                         loginUrl = "",
                         onIntent = onIntent,
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
             }
@@ -922,6 +887,7 @@ private fun EngineCard(
     hasScript: Boolean,
     loginUrl: String,
     onIntent: (CloudTtsIntent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val actions = buildList {
         add(
@@ -960,13 +926,10 @@ private fun EngineCard(
     }.toPersistentList()
     VoiceCardItem(
         title = title,
+        modifier = modifier,
         tags = if (selectedDefault) {
             {
-                VoiceTraitTag(
-                    text = stringResource(R.string.cloud_tts_default_engine_marker),
-                    container = LegadoTheme.colorScheme.primaryContainer,
-                    content = LegadoTheme.colorScheme.onPrimaryContainer,
-                )
+                VoiceTraitTag(text = stringResource(R.string.cloud_tts_default_engine_marker))
             }
         } else null,
         scrollableTags = {
@@ -978,24 +941,12 @@ private fun EngineCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (hasScript) {
-                    VoiceTraitTag(
-                        text = stringResource(R.string.tts_script_badge),
-                        container = LegadoTheme.colorScheme.secondaryContainer,
-                        content = LegadoTheme.colorScheme.onSecondaryContainer,
-                    )
+                    VoiceTraitTag(text = stringResource(R.string.tts_script_badge))
                 }
                 summary.takeIf(String::isNotBlank)?.let {
-                    VoiceTraitTag(
-                        text = it,
-                        container = LegadoTheme.colorScheme.surfaceVariant,
-                        content = LegadoTheme.colorScheme.onSurfaceVariant,
-                    )
+                    VoiceTraitTag(text = it)
                 }
-                VoiceTraitTag(
-                    text = stringResource(R.string.cloud_tts_voice_count, voiceCount),
-                    container = LegadoTheme.colorScheme.tertiaryContainer,
-                    content = LegadoTheme.colorScheme.onTertiaryContainer,
-                )
+                VoiceTraitTag(text = stringResource(R.string.cloud_tts_voice_count, voiceCount))
             }
         },
         trailingContent = {
@@ -1855,13 +1806,13 @@ private fun TtsVoicePresetEditorContent(
                             autoFocus = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 12.dp),
                         )
                         if (selectedEngine?.remoteCatalog == true && voiceQuery.isNotBlank()) {
                             MediumTonalButton(
                                 onClick = { onIntent(CloudTtsIntent.SearchVoices(voiceQuery)) },
                                 enabled = !state.discovering,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 text = stringResource(
                                     R.string.cloud_tts_search_remote_voices,
                                     voiceQuery.trim(),
@@ -1871,25 +1822,27 @@ private fun TtsVoicePresetEditorContent(
                         if (groupedCatalog) {
                             AppText(
                                 stringResource(R.string.fish_voice_offline_catalog),
-                                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                MediumTonalButton(
-                                    onClick = { selectedCategory = null },
+                                ToggleChip(
+                                    label = stringResource(R.string.fish_voice_group_all),
                                     selected = selectedCategory == null,
-                                    text = stringResource(R.string.fish_voice_group_all),
+                                    onToggle = { selectedCategory = null },
+                                    compact = true,
                                 )
                                 categories.forEach { key ->
-                                    MediumTonalButton(
-                                        onClick = { selectedCategory = key },
+                                    ToggleChip(
+                                        label = stringResource(fishVoiceCategoryLabel(key)),
                                         selected = selectedCategory == key,
-                                        text = stringResource(fishVoiceCategoryLabel(key)),
+                                        onToggle = { selectedCategory = key },
+                                        compact = true,
                                     )
                                 }
                             }
@@ -1909,6 +1862,7 @@ private fun TtsVoicePresetEditorContent(
                         val isBatchSelected = voice.id in editor.selectedVoiceIds
                         VoiceCardItem(
                             title = titleText,
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             // 标签统一放到标题下方一行，左对齐、去重，避免与第一行重复占用两行
                             scrollableTags = {
                                 val rows = buildList {
@@ -1931,11 +1885,7 @@ private fun TtsVoicePresetEditorContent(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     rows.forEach { tag ->
-                                        VoiceTraitTag(
-                                            text = tag,
-                                            container = LegadoTheme.colorScheme.secondaryContainer,
-                                            content = LegadoTheme.colorScheme.onSecondaryContainer,
-                                        )
+                                        VoiceTraitTag(text = tag)
                                     }
                                 }
                             },

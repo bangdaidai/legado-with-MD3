@@ -1254,45 +1254,21 @@ fun MemberPickerDialog(
                                     ) {
                                         when (cand.gender) {
                                             io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_MALE ->
-                                                VoiceTraitTag(
-                                                    text = "♂",
-                                                    container = LegadoTheme.colorScheme.primaryContainer,
-                                                    content = LegadoTheme.colorScheme.onPrimaryContainer,
-                                                )
+                                                VoiceTraitTag(text = "♂")
                                             io.legado.app.help.readaloud.ReadAloudVoiceTraits.GENDER_FEMALE ->
-                                                VoiceTraitTag(
-                                                    text = "♀",
-                                                    container = LegadoTheme.colorScheme.secondaryContainer,
-                                                    content = LegadoTheme.colorScheme.onSecondaryContainer,
-                                                )
+                                                VoiceTraitTag(text = "♀")
                                             else -> Unit
                                         }
                                         cand.language.takeIf(String::isNotBlank)?.let {
-                                            VoiceTraitTag(
-                                                text = it.take(6),
-                                                container = LegadoTheme.colorScheme.tertiaryContainer,
-                                                content = LegadoTheme.colorScheme.onTertiaryContainer,
-                                            )
+                                            VoiceTraitTag(text = it.take(6))
                                         }
                                         cand.style.takeIf(String::isNotBlank)?.let {
-                                            VoiceTraitTag(
-                                                text = it,
-                                                container = LegadoTheme.colorScheme.surfaceVariant,
-                                                content = LegadoTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                            VoiceTraitTag(text = it)
                                         }
                                     }
                                 },
-                                // 第二行：目录标签（少女-清亮情绪等）彩色小标签 + 引擎名弱色块
+                                // 第二行：目录标签（少女-清亮情绪等）+ 引擎名
                                 scrollableTags = {
-                                    val tagColors = listOf(
-                                        LegadoTheme.colorScheme.secondaryContainer to
-                                            LegadoTheme.colorScheme.onSecondaryContainer,
-                                        LegadoTheme.colorScheme.tertiaryContainer to
-                                            LegadoTheme.colorScheme.onTertiaryContainer,
-                                        LegadoTheme.colorScheme.primaryContainer to
-                                            LegadoTheme.colorScheme.onPrimaryContainer,
-                                    )
                                     Row(
                                         modifier = Modifier
                                             .padding(top = 2.dp)
@@ -1301,20 +1277,11 @@ fun MemberPickerDialog(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         cand.tags.filter(String::isNotBlank)
-                                            .forEachIndexed { index, tag ->
-                                                val color = tagColors[index % tagColors.size]
-                                                VoiceTraitTag(
-                                                    text = tag,
-                                                    container = color.first,
-                                                    content = color.second,
-                                                )
+                                            .forEach { tag ->
+                                                VoiceTraitTag(text = tag)
                                             }
                                         cand.engineName.takeIf(String::isNotBlank)?.let {
-                                            VoiceTraitTag(
-                                                text = it,
-                                                container = LegadoTheme.colorScheme.surfaceVariant,
-                                                content = LegadoTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                            VoiceTraitTag(text = it)
                                         }
                                     }
                                 },

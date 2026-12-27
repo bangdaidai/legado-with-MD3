@@ -1,6 +1,5 @@
 package io.legado.app.ui.book.readaloud.cloudtts
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,58 +9,39 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.legado.app.help.readaloud.ReadAloudVoiceTraits
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.card.NormalCard
+import io.legado.app.ui.widget.components.card.TagChip
+import io.legado.app.ui.widget.components.card.TagChipSize
+import io.legado.app.ui.widget.components.text.AppText
 
 /**
- * 音色卡片的标签体系（对齐 legado_NG 的音色卡）：
- * 性别 / 语言 / 风格 / 描述标签各自一块彩色圆角底，引擎名做灰字后缀，
- * 取代「女 · 温柔 · 活泼」式的纯文本拼接。
+ * 音色卡片的标签体系：统一复用 App 标准 [TagChip]（Small 紧凑尺寸），
+ * 不再为音色单独定义字号、圆角与内边距，保证与书架、书籍信息等处的标签一致。
  */
 
-/** 彩色圆角小标签；压扁贴行（10sp/13sp 行高）避免把标题行撑高，长文本截断。 */
+/** 标准小标签：单行截断，长文本不把标题区域撑高。 */
 @Composable
 fun VoiceTraitTag(
     text: String,
-    container: Color,
-    content: Color,
     modifier: Modifier = Modifier,
 ) {
-    AppText(
-        text = text,
-        modifier = modifier
-            .widthIn(max = 112.dp)
-            .background(container, RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        color = content,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
+    TagChip(
+        tag = text,
+        size = TagChipSize.Small,
+        modifier = modifier.widthIn(max = 112.dp),
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
     )
 }
 
-@Composable
-private fun tagColors(): List<Pair<Color, Color>> = listOf(
-    LegadoTheme.colorScheme.secondaryContainer to LegadoTheme.colorScheme.onSecondaryContainer,
-    LegadoTheme.colorScheme.tertiaryContainer to LegadoTheme.colorScheme.onTertiaryContainer,
-    LegadoTheme.colorScheme.primaryContainer to LegadoTheme.colorScheme.onPrimaryContainer,
-    LegadoTheme.colorScheme.surfaceVariant to LegadoTheme.colorScheme.onSurfaceVariant,
-)
-
 /**
- * 标签行：性别（有才显示）+ 语言 + 风格 + 描述标签五色轮换 + 引擎名灰字。
- * [fallback] 为空标签体系时的兜底文本（保持旧行为）。
+ * 标签行：性别（有才显示）+ 语言 + 风格 + 描述标签 + 引擎名灰字。
  */
 @Composable
 fun VoiceTraitTagRow(
@@ -72,44 +52,21 @@ fun VoiceTraitTagRow(
     engineName: String?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = tagColors()
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        var index = 0
-        genderLabel?.let {
-            VoiceTraitTag(
-                text = it,
-                container = colors[0].first,
-                content = colors[0].second,
-            )
-            index = 1
-        }
-        languageLabel?.let {
-            VoiceTraitTag(
-                text = it,
-                container = colors[2].first,
-                content = colors[2].second,
-            )
-        }
-        styleLabel?.let {
-            VoiceTraitTag(
-                text = it,
-                container = colors[1].first,
-                content = colors[1].second,
-            )
-        }
+        genderLabel?.let { VoiceTraitTag(it) }
+        languageLabel?.let { VoiceTraitTag(it) }
+        styleLabel?.let { VoiceTraitTag(it) }
         tags.forEach { tag ->
-            if (tag.isBlank()) return@forEach
-            val color = colors[index % colors.size]
-            VoiceTraitTag(text = tag, container = color.first, content = color.second)
-            index++
+            if (tag.isNotBlank()) VoiceTraitTag(tag)
         }
         engineName?.takeIf { it.isNotBlank() }?.let {
             AppText(
                 text = it,
+                style = LegadoTheme.typography.labelSmall,
                 color = LegadoTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 2.dp),
                 maxLines = 1,
@@ -120,7 +77,7 @@ fun VoiceTraitTagRow(
 }
 
 /**
- * 窄行标签条：性别符号 + 语言 + 风格 + 描述标签五色轮换 + 引擎名弱色块，超宽横向滑动。
+ * 窄行标签条：性别符号 + 语言 + 风格 + 描述标签 + 引擎名弱色块，超宽横向滑动。
  *
  * 声音池成员行、未归池音色这些「一行一条音色」的地方共用；与 [VoiceTraitTagRow] 的差别
  * 只在不吃满宽度、放不下可滑，适合塞进列表行第二行。所有字段都空时整条不画，不占行高。
@@ -145,48 +102,16 @@ fun VoiceTraitTagStrip(
     ) {
         return
     }
-    val colors = tagColors()
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // 性别沿用候选卡第一行的那两种颜色，两处看起来是同一套记号
-        genderSymbol?.let {
-            val male = gender == ReadAloudVoiceTraits.GENDER_MALE
-            VoiceTraitTag(
-                text = it,
-                container = if (male) {
-                    LegadoTheme.colorScheme.primaryContainer
-                } else {
-                    LegadoTheme.colorScheme.secondaryContainer
-                },
-                content = if (male) {
-                    LegadoTheme.colorScheme.onPrimaryContainer
-                } else {
-                    LegadoTheme.colorScheme.onSecondaryContainer
-                },
-            )
-        }
-        language.takeIf(String::isNotBlank)?.let {
-            VoiceTraitTag(it.take(6), colors[2].first, colors[2].second)
-        }
-        style.takeIf(String::isNotBlank)?.let {
-            VoiceTraitTag(it, colors[1].first, colors[1].second)
-        }
-        var index = 0
-        visibleTags.forEach { tag ->
-            val color = colors[index % colors.size]
-            VoiceTraitTag(tag, color.first, color.second)
-            index++
-        }
-        engineName.takeIf(String::isNotBlank)?.let {
-            VoiceTraitTag(
-                it,
-                LegadoTheme.colorScheme.surfaceVariant,
-                LegadoTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        genderSymbol?.let { VoiceTraitTag(it) }
+        language.takeIf(String::isNotBlank)?.let { VoiceTraitTag(it.take(6)) }
+        style.takeIf(String::isNotBlank)?.let { VoiceTraitTag(it) }
+        visibleTags.forEach { VoiceTraitTag(it) }
+        engineName.takeIf(String::isNotBlank)?.let { VoiceTraitTag(it) }
     }
 }
 
