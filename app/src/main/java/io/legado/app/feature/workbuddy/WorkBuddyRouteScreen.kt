@@ -229,6 +229,15 @@ fun WorkBuddyScreen(
                             },
                         )
                     } else {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.workbuddy_models_refresh),
+                            description = stringResource(R.string.workbuddy_model_count, state.models.size),
+                            onClick = {
+                                if (!state.busy && state.accounts.any { !it.needsReauthorization }) {
+                                    onIntent(WorkBuddyIntent.RefreshModels)
+                                }
+                            },
+                        )
                         state.models.forEach { model ->
                             AiModelSettingItem(
                                 title = model.modelName,
@@ -247,15 +256,6 @@ fun WorkBuddyScreen(
                                 },
                             )
                         }
-                        ClickableSettingItem(
-                            title = stringResource(R.string.workbuddy_models_refresh),
-                            description = stringResource(R.string.workbuddy_model_count, state.models.size),
-                            onClick = {
-                                if (!state.busy && state.accounts.any { !it.needsReauthorization }) {
-                                    onIntent(WorkBuddyIntent.RefreshModels)
-                                }
-                            },
-                        )
                     }
                 }
             }
