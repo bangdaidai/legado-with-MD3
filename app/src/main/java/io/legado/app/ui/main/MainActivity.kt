@@ -967,6 +967,64 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             )
                         }
                         val singlePaneStrategy = remember { SinglePaneSceneStrategy<NavKey>() }
+                        // fork：摘栈瞬间库用最新一代 provider 重建条目，与被摘栈手势开始时
+                        // 捕获的场景必然不相等，NavDisplay 松手校验 targetState == scene 失败
+                        // 会把预测手势判为「取消」——先退回当前页再重放一次摘栈（两拍闪）。
+                        // 用 remember 锁住 provider 代次，跨重组不换代；换代键只含会影响
+                        // mainEntryProvider 返回值的输入。
+                        val navEntryProvider = remember(
+                            backStack,
+                            configuration,
+                            mangaSettings.showMangaUi,
+                            useRail,
+                            navRouteTracker,
+                            listDetailEnabled,
+                            useHomeCapsule,
+                            capsuleAnchorPreview,
+                        ) {
+                            mainEntryProvider(
+                                backStack = backStack,
+                                configuration = configuration,
+                                showMangaUi = mangaSettings.showMangaUi,
+                                useRail = useRail,
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                readerTransitionState = readerTransitionState,
+                                panesEnabled = listDetailEnabled,
+                                onNavigationRailWidthChanged = { navigationRailWidth = it },
+                                onHomeFullScreenOverlayVisibleChanged = {
+                                    homeFullScreenOverlayVisible = it
+                                },
+                                navigateToRoute = { route ->
+                                    if (route is MainRouteAudioPlay) {
+                                        pageShellCapsuleScope.launch {
+                                            openPlayer(
+                                                PlaybackCapsuleState(
+                                                    source = PlaybackCapsuleSource.AudioBook,
+                                                    bookUrl = route.bookUrl.orEmpty(),
+                                                    inBookshelf = route.inBookshelf,
+                                                )
+                                            )
+                                        }
+                                    } else {
+                                        MainNavigator.navigateToRoute(
+                                            backStack,
+                                            route,
+                                            navRouteTracker
+                                        )
+                                    }
+                                },
+                                onNavigateBack = {
+                                    MainNavigator.navigateBack(
+                                        this@MainActivity,
+                                        backStack,
+                                        navRouteTracker
+                                    )
+                                },
+                                readAloudMorph = readAloudMorph.takeIf { useHomeCapsule },
+                                homePlaybackCapsuleEnabled = useHomeCapsule,
+                                capsuleAnchorPreview = capsuleAnchorPreview,
+                            )
+                        }
                         val navSceneStrategies = remember(
                             modalOverlayStrategy,
                             listDetailStrategy,

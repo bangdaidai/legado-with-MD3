@@ -89,6 +89,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -286,10 +287,6 @@ fun MainScreen(
         Color(customSecondaryColor)
     } else {
         LegadoTheme.colorScheme.surface
-    }
-    val floatingBarBackdrop = rememberLayerBackdrop {
-        drawRect(floatingBarSurfaceColor)
-        drawContent()
     }
     val destinations = mainUiState.destinations
 
@@ -824,7 +821,7 @@ fun MainScreen(
                         }
                     }
                 }
-            },
+            } else null,
             // The row owns side cutouts, child pages own top bars, and this scaffold owns the bottom.
             // 横划顶栏接管后由顶栏自己消费状态栏，内容一直延伸到底部导航栏后面。
             contentWindowInsets = if (usePagerTopBar) {
@@ -840,14 +837,13 @@ fun MainScreen(
                     .consumeWindowInsets(padding)
             ) {
                 Box(
-                    modifier = Modifier.then(
-                        if (useLiquidGlass) {
-                            Modifier
-                                .hazeSource(hazeState)
-                                .layerBackdrop(floatingBarBackdrop)
-                        } else {
-                            Modifier
-                        }
+                    modifier = Modifier.mochiBackdropSource(mochiPageBackdrop).then(
+                        when {
+                            floatingBarBackdrop != null -> Modifier.layerBackdrop(floatingBarBackdrop)
+                            miuixPageBackdrop != null -> Modifier.miuixLayerBackdrop(miuixPageBackdrop)
+                            couiNavigation != null -> Modifier.couiBackdrop(couiNavigation.backdrop)
+                            else -> Modifier
+                        },
                     )
                 ) {
                     HorizontalPager(
@@ -1291,11 +1287,16 @@ private fun NavigationIcon(
     destination: MainDestination,
     selected: Boolean,
     customIconPath: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
 ) {
     // 选中态统一变色：选中用指示器上的前景色，未选中用次级前景色。
     // 内置 ImageVector 与自定义 SVG 共用同一套取色，位图（PNG 等）保留原始色彩。
-    val iconTint = if (selected) {
+    // 上游 Mochi 底栏会显式传入 tint（ProvideAppContentColor 的当前内容色），
+    // 此时以传入值优先，未传时保持本地按选中态取色的行为。
+    val iconTint = if (tint.isSpecified) {
+        tint
+    } else if (selected) {
         LegadoTheme.colorScheme.onSecondaryContainer
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant

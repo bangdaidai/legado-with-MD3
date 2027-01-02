@@ -208,6 +208,7 @@ fun BookshelfRouteScreen(
     onNavigateToSettings: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    readerInSharedTransition: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val allGroups by viewModel.allGroupsFlow.collectAsStateWithLifecycle()
@@ -237,6 +238,7 @@ fun BookshelfRouteScreen(
         onNavigateToSettings = onNavigateToSettings,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
+        readerInSharedTransition = readerInSharedTransition,
     )
 }
 
