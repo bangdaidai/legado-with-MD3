@@ -8,6 +8,8 @@ import io.legado.app.ui.book.conflict.BookshelfConflictController
 import io.legado.app.domain.usecase.ResolveBookshelfConflictUseCase
 import io.legado.app.R
 import io.legado.app.base.BaseViewModel
+import io.legado.app.constant.EventBus
+import io.legado.app.utils.eventBus.FlowEventBus
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
@@ -675,6 +677,8 @@ class HomepageViewModel(
     fun onRefresh() {
         viewModelScope.launch {
             _isRefreshing.value = true
+            // 下拉刷新同时带动本地书讯：借道书架既有的全量检查队列（与书讯卡片刷新按钮同链路）。
+            FlowEventBus.post(EventBus.UP_ALL_BOOK_TOC, Unit)
             loadJobs.values.forEach { it.cancel() }
             loadJobs.clear()
             // 空态兜底：首页没有任何模块时，扫描全部启用发现且带 homepageModules 的书源，
