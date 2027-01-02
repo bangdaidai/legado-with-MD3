@@ -1246,6 +1246,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         TextSheetHost()
         UpdateSheetHost()
     }
+    }
 
     @Composable
     private fun TextSheetHost() {

@@ -1047,6 +1047,73 @@ fun MainScreen(
                                     dark = isDark,
                                 ).isNotEmpty()
                             }
+                            if (isMochi && !playbackControlsExpanded && expansion <= 0f) {
+                                AppMochiNavigationBar(
+                                    mochiTabs, pagerState.targetPage, onMochiTabSelect,
+                                    Modifier.align(Alignment.BottomStart)
+                                        .offset(x = navigationStartInset).width(navigationWidth),
+                                    showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
+                                    floating = true, glass = useLiquidGlass,
+                                )
+                            } else if (useMiuixGlassNavigation && !hasCustomIcons &&
+                                !playbackControlsExpanded && expansion <= 0f
+                            ) {
+                                val selectedIndex = pagerState.targetPage
+                                GlassNavigationBar(
+                                    items = destinations.mapIndexed { index, destination ->
+                                        val label = stringResource(destination.labelId)
+                                        val selected = selectedIndex == index
+                                        GlassNavigationItem(
+                                            icon = AppIcons.mainDestination(destination, selected),
+                                            label = label.takeIf { showLabel && (alwaysShowLabel || selected) },
+                                            contentDescription = label,
+                                        )
+                                    },
+                                    selectedIndex = selectedIndex,
+                                    onSelect = { index ->
+                                        destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) }
+                                    },
+                                    backdrop = miuixPageBackdrop,
+                                    modifier = Modifier.align(Alignment.BottomStart)
+                                        .offset(x = navigationStartInset).width(navigationWidth),
+                                    defaultWindowInsetsPadding = false,
+                                    height = 64.dp,
+                                    alpha = themeSettings.bottomBarBlurAlpha.coerceIn(0, 100) / 100f,
+                                    material = GlassNavigationBarDefaults.material().copy(
+                                        blurRadius = themeSettings.bottomBarBlurRadius.coerceAtLeast(0).dp,
+                                    ),
+                                    selectedColor = LegadoTheme.colorScheme.primary,
+                                )
+                            } else FloatingBottomBar(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .offset {
+                                        IntOffset(
+                                            x = (navigationStartInset * (1f - expansion)).roundToPx(),
+                                            y = if (isCoui && readAloudCapsuleShown) {
+                                                (-4.dp * (1f - expansion)).roundToPx()
+                                            } else 0,
+                                        )
+                                    }
+                                    .width(navigationWidth),
+                                compactProgress = expansion,
+                                expandedWidth = normalNavigationWidth,
+                                onRestoreNavigation = { playbackControlsExpanded = false },
+                                selectedIndex = { pagerState.targetPage },
+                                onSelected = { index ->
+                                    destinations.getOrNull(index)?.let { destination ->
+                                        handleMainDestinationClick(index, destination)
+                                    }
+                                },
+                                onReselected = { index ->
+                                    destinations.getOrNull(index)?.let { destination ->
+                                        handleMainDestinationClick(index, destination)
+                                    }
+                                },
+                                backdrop = floatingBarBackdrop,
+                                tabsCount = destinations.size,
+                                isBlurEnabled = useLiquidGlass,
+                                hasCustomIcons = hasCustomIcons,
                         ) {
                             destinations.forEachIndexed { index, destination ->
                                 val selected = pagerState.targetPage == index
@@ -1109,6 +1176,7 @@ fun MainScreen(
             }
         }
     }
+}
 }
 
 @Composable

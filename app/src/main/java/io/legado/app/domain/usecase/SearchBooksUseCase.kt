@@ -205,7 +205,6 @@ class SearchBooksUseCase(
         page: Int,
         matchMode: MatchMode,
     ): SourceSearchResult {
-        val source = searchableSource.source
         val supportsSearchPage = source.supportsSearchPage()
         if (page > 1 && !supportsSearchPage) {
             return SourceSearchResult.Found(emptyList())

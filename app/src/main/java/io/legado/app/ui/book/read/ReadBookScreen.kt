@@ -411,7 +411,6 @@ fun ReadBookScreen(
                     onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
                     onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
                     onResetBookmarkBadge = onResetBookmarkBadge,
-                    onOpenBubbleManage = onOpenBubbleManage,
                     markingNotePreview = markingNotePreview,
                 )
                 additionalSheetContent(layer.sheet, visible) {
@@ -735,24 +734,8 @@ private fun ReadBookSheetContent(
     val navRouteTracker: io.legado.app.ui.main.MainNavRouteTracker = org.koin.compose.koinInject()
     val readerIsTop = navRouteTracker.backStack.collectAsStateWithLifecycle()
         .value.lastOrNull() is io.legado.app.ui.main.MainRouteReadBook
-    // 听书播放页是 Activity 级 morph 浮层（见 ReadAloudPlayerMorphHost），阅读器内
-    // 只保留经典控制面板自己的朗读配置卡片；两者共用同一份配置内容。
-    if (state.activeSheet is ReadBookSheet.ReadAloudConfig) {
-        AppModalBottomSheet(
-            show = visibleState.findSheet<ReadBookSheet.ReadAloudConfig>() != null && readerIsTop,
-            onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.ReadAloudConfig>()),
-            title = stringResource(R.string.aloud_config),
-        ) {
-            ReadAloudConfigContent(
-                state = state,
-                playerState = aloudPlayerShellState,
-                onIntent = onIntent,
-                onPlayerIntent = aloudPlayerViewModel::onIntent,
-                selectedTab = state.readAloudConfigTab,
-                onTabSelected = { onIntent(ReadBookIntent.SetReadAloudConfigTab(it)) },
-            )
-        }
-    }
+    // 听书播放页是 Activity 级 morph 浮层（见 ReadAloudPlayerMorphHost），朗读设置
+    // 由整页 ReadAloudConfigScreen 承载，阅读页不再挂弹层宿主。
 
     val dictSheet = state.findSheet<ReadBookSheet.Dict>()
     if (dictSheet != null) {

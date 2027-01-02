@@ -90,10 +90,6 @@ enum class BatchChangeSourcePreviewStatus {
     Skipped,
 }
 
-fun interface ChangeSourceSessionMigration {
-    suspend fun reassign(oldBook: Book, newBook: Book)
-}
-
 class ChangeBookSourceUseCase(
     private val database: AppDatabase,
     private val bookDao: BookDao,

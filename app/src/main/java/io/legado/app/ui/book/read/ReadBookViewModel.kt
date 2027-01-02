@@ -206,7 +206,7 @@ class ReadBookViewModel(
     private var composeProgressJob: Job? = null
     private var readBookSyncJob: Job? = null
     private var pendingChapterSourceRestore: PreparedChapterSourceRestore? = null
-    private val _readAloudProgress = MutableStateFlow(currentReadAloudProgress())
+    private val _readAloudProgress = MutableStateFlow(-1)
     val readAloudProgress = _readAloudProgress.asStateFlow()
 
     private suspend fun emitEffectWhenSubscribed(effect: ReadBookEffect) {

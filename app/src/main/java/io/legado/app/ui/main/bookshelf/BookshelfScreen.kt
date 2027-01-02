@@ -265,6 +265,7 @@ fun BookshelfScreen(
     onNavigateToSettings: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    readerInSharedTransition: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
 
