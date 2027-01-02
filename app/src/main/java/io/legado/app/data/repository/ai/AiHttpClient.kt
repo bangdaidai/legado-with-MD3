@@ -37,7 +37,7 @@ internal val aiOkHttpClient: OkHttpClient by lazy {
                 val request = chain.request()
                 val trace = request.tag(NetworkLog.GenerationTrace::class.java)
                 val label = request.tag(NetworkLog.SourceLabel::class.java)
-                if (trace == null || label == null) {
+                val tagged = if (trace == null || label == null) {
                     request.newBuilder()
                         .apply {
                             if (trace == null) {
