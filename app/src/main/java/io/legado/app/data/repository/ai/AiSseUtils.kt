@@ -3,7 +3,9 @@ package io.legado.app.data.repository.ai
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import io.legado.app.domain.model.AiCapability
+import io.legado.app.help.http.NetworkLog
 import io.legado.app.utils.GSON
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -50,6 +52,28 @@ internal suspend fun Response.readSseData(onData: suspend (String) -> Unit) {
                     SseItem.End -> break
                 }
             }
+            if (response.request.tag(NetworkLog.GenerationTrace::class.java) != null) {
+                NetworkLog.finishGeneration(
+                    response.request,
+                    NetworkLog.GenerationState.COMPLETED,
+                )
+            }
+        } catch (e: CancellationException) {
+            if (response.request.tag(NetworkLog.GenerationTrace::class.java) != null) {
+                NetworkLog.finishGeneration(
+                    response.request,
+                    NetworkLog.GenerationState.CANCELLED,
+                )
+            }
+            throw e
+        } catch (e: Throwable) {
+            if (response.request.tag(NetworkLog.GenerationTrace::class.java) != null) {
+                NetworkLog.finishGeneration(
+                    response.request,
+                    NetworkLog.GenerationState.FAILED,
+                )
+            }
+            throw e
         } finally {
             // 取消、正常读完、onData 出错三条路都关掉响应：不留一个还在读的 socket
             items.close()

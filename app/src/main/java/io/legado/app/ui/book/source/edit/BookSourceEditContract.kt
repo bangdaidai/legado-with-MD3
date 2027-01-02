@@ -49,6 +49,7 @@ sealed interface BookSourceEditDialog {
 
 sealed interface BookSourceEditSheet {
     data object Log : BookSourceEditSheet
+    data object NetworkLog : BookSourceEditSheet
     data class Help(val content: String) : BookSourceEditSheet
     data class Variable(val editor: VariableEditorUiState) : BookSourceEditSheet
 }
@@ -74,6 +75,7 @@ sealed interface BookSourceEditIntent {
     data object Paste : BookSourceEditIntent
     data object ClearCookie : BookSourceEditIntent
     data object ShowLog : BookSourceEditIntent
+    data object ShowNetworkLog : BookSourceEditIntent
     data object ShowHelp : BookSourceEditIntent
     data object DismissSheet : BookSourceEditIntent
     data object SaveAndSetVariable : BookSourceEditIntent

@@ -1,5 +1,7 @@
 package io.legado.app.data.repository.ai
 
+import io.legado.app.help.http.NetworkLog
+import io.legado.app.help.http.NetworkLogInterceptor
 import io.legado.app.help.http.okHttpClient
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -21,6 +23,35 @@ internal val aiOkHttpClient: OkHttpClient by lazy {
         .writeTimeout(0, TimeUnit.MILLISECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .callTimeout(0, TimeUnit.MILLISECONDS)
+        .apply {
+            // AI 流式响应（SSE）不能走普通 NetworkLogInterceptor 的 peekBody，
+            // 否则会一直等到流结束；换成边读边记录的 aiRequests 并打上生成追踪 tag。
+            val interceptors = interceptors()
+            val logIndex = interceptors.indexOfFirst { it === NetworkLogInterceptor }
+            if (logIndex >= 0) {
+                interceptors[logIndex] = NetworkLogInterceptor.aiRequests
+            } else {
+                interceptors.add(NetworkLogInterceptor.aiRequests)
+            }
+            interceptors.add(0) { chain ->
+                val request = chain.request()
+                val trace = request.tag(NetworkLog.GenerationTrace::class.java)
+                val label = request.tag(NetworkLog.SourceLabel::class.java)
+                if (trace == null || label == null) {
+                    request.newBuilder()
+                        .apply {
+                            if (trace == null) {
+                                tag(NetworkLog.GenerationTrace::class.java, NetworkLog.GenerationTrace())
+                            }
+                            if (label == null) {
+                                tag(NetworkLog.SourceLabel::class.java, NetworkLog.sourceLabel("AI"))
+                            }
+                        }
+                        .build()
+                } else request
+                chain.proceed(tagged)
+            }
+        }
         .build()
 }
 

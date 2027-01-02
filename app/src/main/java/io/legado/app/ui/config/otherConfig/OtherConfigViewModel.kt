@@ -140,6 +140,8 @@ class OtherConfigViewModel(
             is OtherConfigIntent.ProcessTextChanged -> setProcessTextEnable(intent.value)
             is OtherConfigIntent.RecordLogChanged ->
                 updateOtherSetting { it.copy(recordLog = intent.value) }
+            is OtherConfigIntent.RecordNetworkLogChanged ->
+                updateOtherSetting { it.copy(recordNetworkLog = intent.value) }
             is OtherConfigIntent.RecordHeapDumpChanged ->
                 updateOtherSetting { it.copy(recordHeapDump = intent.value) }
             is OtherConfigIntent.DirectUploadUrlChanged ->
@@ -172,6 +174,10 @@ class OtherConfigViewModel(
             }
             OtherConfigIntent.DismissOverlay ->
                 _uiState.update { it.copy(activeOverlay = null) }
+            OtherConfigIntent.ShowDebugLog ->
+                _uiState.update { it.copy(activeOverlay = OtherConfigOverlay.DebugLog) }
+            OtherConfigIntent.ShowNetworkLog ->
+                _uiState.update { it.copy(activeOverlay = OtherConfigOverlay.NetworkLog) }
 
             OtherConfigIntent.RequestSystemDirectory ->
                 _effects.tryEmit(OtherConfigEffect.OpenSystemDirectory)
@@ -375,6 +381,7 @@ private fun OtherSettings.toUiState(current: OtherConfigUiState): OtherConfigUiS
         webPort = webPort,
         processText = processText,
         recordLog = recordLog,
+        recordNetworkLog = recordNetworkLog,
         recordHeapDump = recordHeapDump,
         isBatteryIgnored = io.legado.app.utils.BatteryOptimizationUtils.isIgnoringBatteryOptimizations(),
     )

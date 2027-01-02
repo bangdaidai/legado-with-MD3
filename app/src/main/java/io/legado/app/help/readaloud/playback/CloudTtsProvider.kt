@@ -58,6 +58,18 @@ internal class CloudTtsProviderRegistry(
 internal val cloudTtsHttpClient: OkHttpClient by lazy {
     okHttpClient.newBuilder()
         .readTimeout(120, TimeUnit.SECONDS)
+        .apply {
+            // 必须插在 NetworkLogInterceptor 之前，日志才能读到来源标签。
+            interceptors().add(0) { chain ->
+                val request = chain.request().newBuilder()
+                    .tag(
+                        io.legado.app.help.http.NetworkLog.SourceLabel::class.java,
+                        io.legado.app.help.http.NetworkLog.sourceLabel("云 TTS"),
+                    )
+                    .build()
+                chain.proceed(request)
+            }
+        }
         .build()
 }
 

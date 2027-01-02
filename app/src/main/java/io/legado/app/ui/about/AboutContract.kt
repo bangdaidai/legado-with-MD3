@@ -16,6 +16,7 @@ sealed interface AboutSheet {
     data object None : AboutSheet
     data class Markdown(val title: String, val content: String) : AboutSheet
     data object CrashLogs : AboutSheet
+    data object NetworkLogs : AboutSheet
     data class Update(
         val updateInfo: AppUpdate.UpdateInfo,
         val mode: UpdateMode = UpdateMode.UPDATE,
@@ -35,6 +36,7 @@ sealed interface AboutIntent {
     data class ShowMdFile(val title: String, val fileName: String) : AboutIntent
     data object ShowUpdateLog : AboutIntent
     data object ShowCrashLogs : AboutIntent
+    data object ShowNetworkLogs : AboutIntent
     data object SaveLog : AboutIntent
     data object CreateHeapDump : AboutIntent
     data class OpenUrl(val url: String) : AboutIntent

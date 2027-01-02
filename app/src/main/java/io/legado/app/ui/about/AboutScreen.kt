@@ -41,6 +41,7 @@ import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.log.CrashLogSheet
+import io.legado.app.ui.widget.components.log.NetworkLogSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MarkdownSheet
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
 import io.legado.app.ui.widget.components.settingItem.SettingItem
@@ -233,6 +234,12 @@ private fun MaterialAboutScreen(
                 }
                 SettingItemWithDivider {
                     SettingItem(
+                        title = stringResource(R.string.network_request_log),
+                        onClick = { onIntent(AboutIntent.ShowNetworkLogs) }
+                    )
+                }
+                SettingItemWithDivider {
+                    SettingItem(
                         title = stringResource(R.string.save_log),
                         onClick = { onIntent(AboutIntent.SaveLog) }
                     )
@@ -279,6 +286,11 @@ private fun AboutOverlays(
             onDismissRequest = { onIntent(AboutIntent.DismissSheet) },
             onReadFile = { onIntent(AboutIntent.ReadCrashFile(it)) },
             onClear = { onIntent(AboutIntent.ClearCrashLogs) },
+        )
+
+        is AboutSheet.NetworkLogs -> NetworkLogSheet(
+            show = currentSheet is AboutSheet.NetworkLogs,
+            onDismissRequest = { onIntent(AboutIntent.DismissSheet) },
         )
 
         is AboutSheet.Update -> UpdateSheet(

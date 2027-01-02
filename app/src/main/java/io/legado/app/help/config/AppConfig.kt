@@ -79,6 +79,7 @@ object AppConfig {
     val customMode get() = theme.customMode
     val useDefaultCover get() = cover.useDefaultCover
     val recordLog get() = other.recordLog
+    val recordNetworkLog get() = other.recordNetworkLog
     val recordHeapDump get() = other.recordHeapDump
     val webServiceAutoStart get() = other.webServiceAutoStart
     val adaptSpecialStyle get() = read.adaptSpecialStyle

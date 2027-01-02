@@ -4698,4 +4698,10 @@
     <string name="reader_source_stale">章节或正文已变化，请重试</string>
     <string name="reader_source_save_failed">单章换源保存失败：%1$s</string>
     <string name="reader_source_edited">已保留本章手工修改。请先备份修改并恢复默认书源，再换源。</string>
+    <string name="diagnostics">诊断</string>
+    <string name="network_request_log">网络日志</string>
+    <string name="record_network_log">记录网络日志</string>
+    <string name="record_network_log_summary">记录请求与响应摘要并自动脱敏，用于排查书源与 AI 接口</string>
+    <string name="network_log_detail">网络日志详情</string>
+    <string name="network_log_export">导出网络日志</string>
 </resources>

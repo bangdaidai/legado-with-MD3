@@ -56,6 +56,7 @@ class AboutViewModel(
             is AboutIntent.ShowMdFile -> showMdFile(intent.title, intent.fileName)
             is AboutIntent.ShowUpdateLog -> showUpdateLog()
             is AboutIntent.ShowCrashLogs -> showCrashLogs()
+            AboutIntent.ShowNetworkLogs -> _uiState.update { it.copy(sheet = AboutSheet.NetworkLogs) }
             is AboutIntent.SaveLog -> saveLog()
             is AboutIntent.CreateHeapDump -> createHeapDump()
             is AboutIntent.OpenUrl -> _effects.tryEmit(AboutEffect.OpenUrl(intent.url))

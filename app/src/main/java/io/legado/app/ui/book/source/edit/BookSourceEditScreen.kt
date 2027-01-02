@@ -45,6 +45,7 @@ import io.legado.app.ui.widget.components.card.resolveBaseCardShape
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.log.AppLogSheet
+import io.legado.app.ui.widget.components.log.NetworkLogSheet
 import io.legado.app.ui.widget.components.menu.AppAction
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
@@ -179,6 +180,10 @@ fun BookSourceEditScreen(
     )
     AppLogSheet(
         show = state.activeSheet is BookSourceEditSheet.Log,
+        onDismissRequest = { onIntent(BookSourceEditIntent.DismissSheet) },
+    )
+    NetworkLogSheet(
+        show = state.activeSheet is BookSourceEditSheet.NetworkLog,
         onDismissRequest = { onIntent(BookSourceEditIntent.DismissSheet) },
     )
     val helpSheet = state.activeSheet as? BookSourceEditSheet.Help
@@ -383,6 +388,7 @@ internal enum class BookSourceEditMenuAction(
     Variable("set_source_variable", R.string.set_source_variable),
     Share("str_share", R.string.str_share),
     Log("log", R.string.log),
+    NetworkLog("network_log", R.string.network_request_log),
     Help("help", R.string.help),
 }
 
@@ -397,6 +403,7 @@ internal fun bookSourceEditIntentFor(id: String): BookSourceEditIntent? = when (
     BookSourceEditMenuAction.Variable.id -> BookSourceEditIntent.SaveAndSetVariable
     BookSourceEditMenuAction.Share.id -> BookSourceEditIntent.Share
     BookSourceEditMenuAction.Log.id -> BookSourceEditIntent.ShowLog
+    BookSourceEditMenuAction.NetworkLog.id -> BookSourceEditIntent.ShowNetworkLog
     BookSourceEditMenuAction.Help.id -> BookSourceEditIntent.ShowHelp
     else -> null
 }

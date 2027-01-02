@@ -21,6 +21,8 @@ import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import io.legado.app.ui.widget.components.log.AppLogSheet
+import io.legado.app.ui.widget.components.log.NetworkLogSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -291,6 +293,29 @@ fun OtherConfigScreen(
                     )
                 }
 
+                SearchableSetting("other.diagnostics_debug_log") {
+                    ClickableSettingItem(
+                        title = stringResource(R.string.log),
+                        onClick = { onIntent(OtherConfigIntent.ShowDebugLog) }
+                    )
+                }
+
+                SearchableSetting("other.record_network_log") {
+                    SwitchSettingItem(
+                        title = stringResource(R.string.record_network_log),
+                        description = stringResource(R.string.record_network_log_summary),
+                        checked = state.recordNetworkLog,
+                        onCheckedChange = { onIntent(OtherConfigIntent.RecordNetworkLogChanged(it)) }
+                    )
+                }
+
+                SearchableSetting("other.diagnostics_network_log") {
+                    ClickableSettingItem(
+                        title = stringResource(R.string.network_request_log),
+                        onClick = { onIntent(OtherConfigIntent.ShowNetworkLog) }
+                    )
+                }
+
                 SearchableSetting("other.record_heap_dump_t") {
                     SwitchSettingItem(
                         title = stringResource(R.string.record_heap_dump_t),
@@ -303,4 +328,13 @@ fun OtherConfigScreen(
             }
         }
     }
+
+    AppLogSheet(
+        show = state.activeOverlay is OtherConfigOverlay.DebugLog,
+        onDismissRequest = { onIntent(OtherConfigIntent.DismissOverlay) },
+    )
+    NetworkLogSheet(
+        show = state.activeOverlay is OtherConfigOverlay.NetworkLog,
+        onDismissRequest = { onIntent(OtherConfigIntent.DismissOverlay) },
+    )
 }

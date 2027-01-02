@@ -30,6 +30,7 @@ data class OtherConfigUiState(
     val webPort: Int = 1122,
     val processText: Boolean = true,
     val recordLog: Boolean = false,
+    val recordNetworkLog: Boolean = false,
     val recordHeapDump: Boolean = false,
     val directUploadUrl: String = "",
     val directDownloadUrlRule: String = "",
@@ -76,6 +77,8 @@ sealed interface OtherConfigOverlay {
     data object DirectLinkUpload : OtherConfigOverlay
     data object ClearWebViewConfirmation : OtherConfigOverlay
     data object BatteryOptimizationGuide : OtherConfigOverlay
+    data object DebugLog : OtherConfigOverlay
+    data object NetworkLog : OtherConfigOverlay
 }
 
 sealed interface OtherConfigIntent {
@@ -103,6 +106,7 @@ sealed interface OtherConfigIntent {
     data class WebPortChanged(val value: Int) : OtherConfigIntent
     data class ProcessTextChanged(val value: Boolean) : OtherConfigIntent
     data class RecordLogChanged(val value: Boolean) : OtherConfigIntent
+    data class RecordNetworkLogChanged(val value: Boolean) : OtherConfigIntent
     data class RecordHeapDumpChanged(val value: Boolean) : OtherConfigIntent
     data class DirectUploadUrlChanged(val value: String) : OtherConfigIntent
     data class DirectDownloadUrlRuleChanged(val value: String) : OtherConfigIntent
@@ -119,6 +123,8 @@ sealed interface OtherConfigIntent {
     data object DismissDirectTestResult : OtherConfigIntent
     data class ShowOverlay(val overlay: OtherConfigOverlay) : OtherConfigIntent
     data object DismissOverlay : OtherConfigIntent
+    data object ShowDebugLog : OtherConfigIntent
+    data object ShowNetworkLog : OtherConfigIntent
     data object RequestSystemDirectory : OtherConfigIntent
     data object ConfirmClearWebViewData : OtherConfigIntent
     data class MessageShown(val id: Long) : OtherConfigIntent

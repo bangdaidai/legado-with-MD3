@@ -95,6 +95,7 @@ class BookSourceEditViewModel(
             BookSourceEditIntent.Paste -> _effects.tryEmit(BookSourceEditEffect.ReadClipboard)
             BookSourceEditIntent.ClearCookie -> clearCookie()
             BookSourceEditIntent.ShowLog -> _uiState.update { it.copy(activeSheet = BookSourceEditSheet.Log) }
+            BookSourceEditIntent.ShowNetworkLog -> _uiState.update { it.copy(activeSheet = BookSourceEditSheet.NetworkLog) }
             BookSourceEditIntent.ShowHelp -> showHelp()
             BookSourceEditIntent.DismissSheet -> _uiState.update { it.copy(activeSheet = null) }
             BookSourceEditIntent.SaveAndSetVariable -> save { BookSourceEditEffect.OpenVariable(it) }

@@ -11,6 +11,8 @@ import io.legado.app.domain.model.WorkBuddyException
 import io.legado.app.domain.model.WorkBuddyFailureKind
 import io.legado.app.domain.model.WorkBuddyModel
 import io.legado.app.domain.model.WorkBuddyWebSearchHit
+import io.legado.app.help.http.NetworkLog
+import io.legado.app.help.http.NetworkLogInterceptor
 import io.legado.app.help.http.await
 import io.legado.app.help.http.hasUserInfo
 import io.legado.app.utils.GSON
@@ -311,7 +313,18 @@ private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
  * WorkBuddy 登录与账号请求专用客户端：平台默认 TLS 信任，不挂全局缓存/Cookie/Cronet 拦截器，
  * 与 NG 的 aiHttpClient 一致；重定向与重试由 [workBuddyClient] 关闭。
  */
-private val workBuddyBaseClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+private val workBuddyBaseClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .tag(NetworkLog.SourceLabel::class.java, NetworkLog.sourceLabel("WorkBuddy"))
+                .tag(NetworkLog.GenerationTrace::class.java, NetworkLog.GenerationTrace())
+                .build()
+            chain.proceed(request)
+        }
+        .addInterceptor(NetworkLogInterceptor.aiRequests)
+        .build()
+}
 
 private fun workBuddyTimeoutClient(timeoutSeconds: Int): OkHttpClient {
     val timeout = timeoutSeconds.toLong().coerceIn(5L, 600L)

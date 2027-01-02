@@ -30,6 +30,7 @@ import io.legado.app.help.http.RequestMethod
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.get
+import io.legado.app.help.http.NetworkLog
 import io.legado.app.help.http.getProxyClient
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.newCallStrResponse
@@ -467,6 +468,7 @@ class AnalyzeUrl(
                 strResponse = when (method) {
                     RequestMethod.POST -> {
                         val res = getClient().newCallStrResponse(retry) {
+                            tagSource()
                             addHeaders(headerMap)
                             url(urlNoQuery)
                             if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
@@ -497,6 +499,7 @@ class AnalyzeUrl(
                 }
             } else {
                 strResponse = getClient().newCallStrResponse(retry) {
+                    tagSource()
                     addHeaders(headerMap)
                     when (method) {
                         RequestMethod.POST -> {
@@ -579,6 +582,7 @@ class AnalyzeUrl(
         concurrentRateLimiter.withLimit {
             setCookie()
             val response = getClient().newCallResponse(retry, onCall) {
+                tagSource()
                 addHeaders(headerMap)
                 when (method) {
                     RequestMethod.POST -> {
@@ -623,6 +627,13 @@ class AnalyzeUrl(
      */
     fun getErrStrResponse(e: Throwable): StrResponse =
         StrResponse(getErrResponse(e), e.stackTraceStr)
+
+    private fun Request.Builder.tagSource() {
+        tag(
+            NetworkLog.SourceLabel::class.java,
+            NetworkLog.sourceLabel(source?.getKey()?.takeIf { it.isNotBlank() } ?: "书源"),
+        )
+    }
 
     private fun getClient(): OkHttpClient {
         val client = getProxyClient(proxy)
@@ -713,6 +724,7 @@ class AnalyzeUrl(
         val bodyMap = GSON.fromJsonObject<HashMap<String, Any>>(body).getOrNull()
             ?: return getErrStrResponse(NoStackTraceException("请求体不是合法的JSON格式"))
         return getProxyClient(proxy).newCallStrResponse(retry) {
+            tagSource()
             url(urlNoQuery)
             bodyMap.forEach { entry ->
                 if (entry.value.toString() == "fileRequest") {

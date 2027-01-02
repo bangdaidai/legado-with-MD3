@@ -4737,4 +4737,10 @@
     <string name="reader_source_stale">The chapter or its content has changed. Please try again.</string>
     <string name="reader_source_save_failed">Could not save the chapter source: %1$s</string>
     <string name="reader_source_edited">Your edits were kept. Back them up and restore the default source before switching again.</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="network_request_log">Network Log</string>
+    <string name="record_network_log">Record Network Log</string>
+    <string name="record_network_log_summary">Record redacted request and response previews for troubleshooting sources and AI APIs</string>
+    <string name="network_log_detail">Network Log Detail</string>
+    <string name="network_log_export">Export Network Log</string>
 </resources>

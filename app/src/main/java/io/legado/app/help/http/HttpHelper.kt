@@ -107,6 +107,7 @@ val okHttpClient: OkHttpClient by lazy {
             builder.addHeader("Connection", "Keep-Alive")
             chain.proceed(builder.build())
         }
+        .addInterceptor(NetworkLogInterceptor)
         .addNetworkInterceptor(cacheControlInterceptor) // 添加强制缓存拦截器
         .addNetworkInterceptor { chain ->
             var request = chain.request()

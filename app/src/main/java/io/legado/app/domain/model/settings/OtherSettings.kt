@@ -22,6 +22,7 @@ data class OtherSettings(
     val webPort: Int = 1122,
     val processText: Boolean = true,
     val recordLog: Boolean = false,
+    val recordNetworkLog: Boolean = false,
     val recordHeapDump: Boolean = false,
     val audioPlayUseWakeLock: Boolean = false,
     val importKeepName: Boolean = false,

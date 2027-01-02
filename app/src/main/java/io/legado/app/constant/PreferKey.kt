@@ -72,6 +72,7 @@ object PreferKey {
     const val bookImportFileName = "bookImportFileName"
     const val episodeExportFileName = "episodeExportFileName"
     const val recordLog = "recordLog"
+    const val recordNetworkLog = "recordNetworkLog"
     const val processText = "process_text"
     const val saveTabPosition = "saveTabPosition"
     const val bookshelfSelectedGroupId = "bookshelfSelectedGroupId"
