@@ -1,5 +1,6 @@
 package io.legado.app.di
 
+import android.content.Context
 import android.os.Build
 import io.legado.app.data.repository.manga.translation.MangaTranslationRepository
 import io.legado.app.domain.gateway.MangaTranslationGateway
@@ -74,6 +75,7 @@ import io.legado.app.data.repository.BookUpdateRepository
 import io.legado.app.data.repository.CacheBookDownloadRepository
 import io.legado.app.data.repository.CastSpeechRepository
 import io.legado.app.data.repository.ChangeSourceSettingsRepository
+import io.legado.app.data.repository.ChapterSourceRepository
 import io.legado.app.data.repository.ChapterSpeechRepository
 import io.legado.app.data.repository.CheckSourceSettingsRepository
 import io.legado.app.data.repository.CloudTtsEngineRepository
@@ -302,6 +304,7 @@ import io.legado.app.ui.book.cache.manage.CacheMaintenanceViewModel
 import io.legado.app.ui.book.changecover.ChangeCoverViewModel
 import io.legado.app.ui.book.changesource.ChangeBookSourceComposeViewModel
 import io.legado.app.ui.book.changesource.ChangeChapterSourceViewModel
+import io.legado.app.ui.book.changesource.ChangeSourceSearchSessionManager
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import io.legado.app.ui.book.group.GroupViewModel
 import io.legado.app.ui.book.import.local.ImportBookViewModel
@@ -333,6 +336,8 @@ import io.legado.app.ui.book.readaloud.player.ReadAloudPlayerCoordinator
 import io.legado.app.ui.book.readaloud.player.ReadAloudPlayerViewModel
 import io.legado.app.ui.book.readaloud.storyboard.SpeechStoryboardViewModel
 import io.legado.app.ui.book.search.SearchViewModel
+import io.legado.app.domain.usecase.BookSearchSessionManager
+import io.legado.app.help.LifecycleHelp
 import io.legado.app.ui.book.searchContent.SearchContentViewModel
 import io.legado.app.ui.book.source.debug.BookSourceDebugViewModel
 import io.legado.app.ui.book.source.edit.BookSourceEditViewModel
@@ -408,13 +413,16 @@ import io.legado.app.ui.tagGroupRule.TagGroupRuleViewModel
 import io.legado.app.ui.widget.components.privacy.PrivateReadGateViewModel
 import io.legado.app.utils.isNightMode
 import io.legado.app.utils.sysConfiguration
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import org.koin.dsl.onClose
 import kotlin.time.Clock
 
 val appModule = module {
@@ -662,8 +670,17 @@ val appModule = module {
     single<SearchRepository> { get<SearchRepositoryImpl>() }
     single<BookSearchGateway> { get<SearchRepositoryImpl>() }
     singleOf(::SearchBooksUseCase)
+    single {
+        BookSearchSessionManager(
+            get(), LifecycleHelp.appVisible, CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+    } onClose { it?.close() }
     singleOf(::ChangeSourceSearchUseCase)
+    single { io.legado.app.ui.book.changesource.ChangeSourceValidSourceCache(get<Context>()) }
+    singleOf(::ChangeSourceSearchSessionManager)
+    single<io.legado.app.domain.usecase.ChangeSourceSessionMigration> { get<ChangeSourceSearchSessionManager>() }
     singleOf(::GetChapterContentUseCase)
+    singleOf(::ChapterSourceRepository)
     singleOf(::CheckBookContentQualityUseCase)
     singleOf(::AiToolAwareGenerationUseCase)
     singleOf(::ExplainBookCharacterUseCase)
@@ -1030,6 +1047,7 @@ val appModule = module {
             readAloudSessionStore = get(),
             replaceRuleRepository = get(),
             changeSourceSettingsGateway = get(),
+            changeSourceSessions = get(),
             appShellSettingsGateway = get(),
             appUiConfigurationGateway = get(),
             otherSettingsGateway = get(),
@@ -1040,6 +1058,7 @@ val appModule = module {
             bookSourceRepository = get(),
             bookmarkRepository = get(),
             bookRepository = get(),
+            chapterSourceRepository = get(),
             readRecordRepository = get(),
             readerSession = get(),
             orphanRecoveryGateway = get(),

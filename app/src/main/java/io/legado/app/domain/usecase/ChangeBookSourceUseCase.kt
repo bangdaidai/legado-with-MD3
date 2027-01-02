@@ -10,7 +10,9 @@ import io.legado.app.data.dao.BookDao
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.domain.gateway.BookKnowledgeGateway
+import io.legado.app.domain.gateway.ChangeSourceSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.help.book.BookHelp
@@ -38,6 +40,10 @@ data class ChangeSourceMigrationOptions(
     val deleteDownloadedChapters: Boolean = false,
     val keepOfficialMeta: Boolean = true,
 )
+
+fun interface ChangeSourceSessionMigration {
+    suspend fun reassign(oldBook: Book, newBook: Book)
+}
 
 data class ChangeBookSourceResult(
     val oldBookUrl: String,
@@ -84,6 +90,10 @@ enum class BatchChangeSourcePreviewStatus {
     Skipped,
 }
 
+fun interface ChangeSourceSessionMigration {
+    suspend fun reassign(oldBook: Book, newBook: Book)
+}
+
 class ChangeBookSourceUseCase(
     private val database: AppDatabase,
     private val bookDao: BookDao,
@@ -91,21 +101,28 @@ class ChangeBookSourceUseCase(
     private val otherSettingsGateway: OtherSettingsGateway,
     private val readSettingsGateway: ReadSettingsGateway,
     private val bookKnowledgeGateway: BookKnowledgeGateway,
+    private val readRecordRepository: ReadRecordRepository,
+    private val changeSourceSettingsGateway: ChangeSourceSettingsGateway,
+    private val sessionMigration: ChangeSourceSessionMigration,
 ) {
 
-    suspend fun applyMigration(
+    fun applyMigration(
         oldBook: Book,
         newBook: Book,
         chapters: List<BookChapter>,
         options: ChangeSourceMigrationOptions,
     ): Book {
-        oldBook.applyMigrationTo(
-            newBook,
-            chapters,
-            options,
-            otherSettingsGateway.currentSettings.replaceEnableDefault,
-            readSettingsGateway.currentSettings.chineseConverterType,
+        oldBook.migrateInto(
+            target = newBook,
+            chapters = chapters,
+            options = options,
+            defaultReplaceEnabled = otherSettingsGateway.currentSettings.replaceEnableDefault,
+            chineseConverterType = readSettingsGateway.currentSettings.chineseConverterType,
+            chapterMatchMode = changeSourceSettingsGateway.currentSettings.chapterMatchMode,
             keepOfficialMeta = options.keepOfficialMeta,
+            isOfficialSource = { sourceUrl ->
+                database.bookSourceDao.getBookSource(sourceUrl).let(TagManager::isOfficialSource)
+            },
         )
         return newBook
     }
@@ -133,7 +150,7 @@ class ChangeBookSourceUseCase(
         applyMigration(oldBook, newBook, chapters, effectiveOptions)
         if (effectiveOptions.deleteDownloadedChapters) {
             BookHelp.clearCache(oldBook)
-        } else if (oldBook.bookUrl != newBook.bookUrl) {
+        } else if (oldBook.bookUrl != newBook.bookUrl || oldBook.origin != newBook.origin) {
             BookHelp.updateCacheFolder(oldBook, newBook)
         }
         database.withTransaction {
@@ -143,6 +160,8 @@ class ChangeBookSourceUseCase(
             if (effectiveOptions.migrateChapters) {
                 bookChapterDao.insert(*chapters.toTypedArray())
             }
+            // 旧书已从书架删除，它的阅读会话必须跟着改挂到新副本，否则新副本的时长会从零开始。
+            readRecordRepository.reassignBookReadSessions(oldBook, newBook)
             if (oldBookUrl != newBook.bookUrl) {
                 database.readingMemoryDao.migrateToNewBookUrl(oldBookUrl, newBook.bookUrl)
                 database.readingMemoryDao.deleteMigrated(oldBookUrl)
@@ -154,6 +173,8 @@ class ChangeBookSourceUseCase(
                 bookKnowledgeGateway.migrateToNewBookUrl(oldBookUrl, newBook.bookUrl)
             }
         }
+        // 只有书架事务成功才迁移搜索；预览、添加为新书或换源失败均不能复用另一册的会话。
+        sessionMigration.reassign(oldBook, newBook)
         // 换源后重建新书的标签关联，并清理旧 bookUrl 上的孤儿关联，避免标签丢失。
         // generateTagsFromKind 是纯追加（已存在的关联会被跳过），所以新 bookUrl 上的旧关联
         // 必须先删掉：同 url 换源、或该 url 曾在书架上出现过时，上一个源的标签会残留并混进新 kind。
@@ -347,86 +368,4 @@ class ChangeBookSourceUseCase(
         return chapters
     }
 
-    private suspend fun Book.applyMigrationTo(
-        newBook: Book,
-        chapters: List<BookChapter>,
-        options: ChangeSourceMigrationOptions,
-        defaultReplaceEnabled: Boolean,
-        chineseConverterType: Int,
-        keepOfficialMeta: Boolean,
-    ) {
-        newBook.totalChapterNum = chapters.size
-        if (options.migrateReadingProgress && chapters.isNotEmpty()) {
-            newBook.durChapterIndex = BookHelp
-                .getDurChapter(durChapterIndex, durChapterTitle, chapters, totalChapterNum)
-                .coerceIn(0, chapters.lastIndex)
-            newBook.durChapterTitle = chapters[newBook.durChapterIndex].getDisplayTitle(
-                ContentProcessor.get(newBook.name, newBook.origin).getTitleReplaceRules(),
-                getUseReplaceRuleToc(defaultReplaceEnabled),
-                chineseConverterType = chineseConverterType,
-            )
-            newBook.durChapterPos = durChapterPos
-            newBook.durChapterTime = durChapterTime
-        } else {
-            newBook.durChapterIndex = 0
-            newBook.durChapterTitle = chapters.firstOrNull()?.getDisplayTitle(
-                ContentProcessor.get(newBook.name, newBook.origin).getTitleReplaceRules(),
-                getUseReplaceRuleToc(defaultReplaceEnabled),
-                chineseConverterType = chineseConverterType,
-            )
-            newBook.durChapterPos = 0
-            newBook.durChapterTime = System.currentTimeMillis()
-        }
-        if (options.migrateGroup) {
-            newBook.group = group
-            newBook.order = order
-        }
-        if (options.migrateCover) {
-            newBook.customCoverUrl = customCoverUrl
-        }
-        if (options.migrateCategory) {
-            newBook.customTag = customTag
-            // kind 不迁移：新书源应提供自己的 kind，避免旧标签残留
-            // newBook.kind = kind
-        }
-        if (options.migrateRemark) {
-            newBook.customIntro = customIntro
-            newBook.remark = remark
-        }
-        newBook.canUpdate = canUpdate
-        // 换源到本地文件时不能套用旧书的固定类型，否则会盖掉 local 类型位，isLocal 失效读不出正文
-        if (config.fixedType && !newBook.isLocal) {
-            newBook.type = type
-        }
-        if (options.migrateReadConfig) {
-            newBook.readConfig = readConfig
-        }
-        if (newBook.wordCount.isNullOrBlank()) {
-            newBook.wordCount = wordCount
-        }
-        // 保持正版基础信息：切换到非正版书源时，保留旧书基础元信息不被新源覆盖
-        if (keepOfficialMeta) {
-            val newSource = database.bookSourceDao.getBookSource(newBook.origin)
-            if (!TagManager.isOfficialSource(newSource)) {
-                newBook.name = name
-                newBook.author = author
-                newBook.customCoverUrl = customCoverUrl
-                newBook.coverUrl = coverUrl
-                newBook.customIntro = customIntro
-                newBook.intro = intro
-                newBook.kind = kind  // 正版→非正版时保留 kind
-                newBook.wordCount = wordCount  // 正版→非正版时保留字数
-            }
-        }
-        // 换源到本地文件后，刷新会走 LocalBook.upBookInfo 重新解析文件，把 intro/coverUrl 覆盖成文件自带的。
-        // 把迁移过来的简介和封面固化到 custom 字段：显示走 getDisplayIntro()/getDisplayCover()，重新解析盖不掉。
-        if (newBook.isLocal) {
-            if (newBook.customIntro.isNullOrBlank() && !newBook.intro.isNullOrBlank()) {
-                newBook.customIntro = newBook.intro
-            }
-            if (newBook.customCoverUrl.isNullOrBlank() && !newBook.coverUrl.isNullOrBlank()) {
-                newBook.customCoverUrl = newBook.coverUrl
-            }
-        }
-    }
 }

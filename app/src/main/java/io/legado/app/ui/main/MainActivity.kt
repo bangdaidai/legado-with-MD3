@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -64,6 +65,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
+import io.legado.app.App
 import io.legado.app.BuildConfig
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
@@ -140,6 +142,10 @@ import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalLayoutDirection
 
 private val LocalMainSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
 
@@ -492,6 +498,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         restoredReadBookRoute = savedInstanceState?.restoreReadBookRoute()
             ?: navRouteTracker.lastReadBookRoute()
         super.onCreate(savedInstanceState)
+        window.decorView.doOnPreDraw { App.notifyMainFirstFrame() }
 
         if (checkStartupRoute()) return
         val shouldAutoCheckUpdate = startupUpdateCheckGate.consume(
@@ -518,6 +525,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         lifecycleScope.launch {
             //版本更新
             upVersion()
+            App.awaitMainFirstFrameForStartup()
             //备份同步
             backupSync()
             //自动更新书籍
@@ -607,6 +615,12 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
     @Composable
     override fun Content() {
         val configuration = LocalAppUiConfiguration.current
+        val navigationAnimationStyle = configuration.appShell.navigationAnimationStyle
+        val navigationAnimationEnabled = configuration.appShell.navigationAnimationEnabled
+        val navigationLayoutDirection = LocalLayoutDirection.current
+        val navigationDisplayLeft = remember { mutableFloatStateOf(0f) }
+        val readerTransitionState = remember { ReaderSharedTransitionState() }
+        val navigationSceneDecorators = remember { listOf(NavigationPageSceneDecorator(navigationDisplayLeft)) }
         val predictiveBackEnabled by rememberUpdatedState(configuration.appShell.predictiveBackEnabled)
         val tabletInterface = configuration.appShell.tabletInterface
         val defaultToReadFlow = remember(otherSettingsGateway) {
@@ -677,7 +691,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         }
         val backStack = rememberNavBackStack(*startRoutes)
         val paneStack = backStack.dropLastWhile {
-            it is MainRouteSourceLogin || it is MainRouteSearchContent ||
+            it is MainRouteSourceLogin || it is MainRouteSearchContent || it is MainRouteBookSourceEditOverlay ||
                     it is MainRouteAudioPlay || it == MainRouteReadAloudPlayer
         }
         val paneParentIsHome = paneStack.getOrNull(paneStack.lastIndex - 1) == MainRouteHome ||
@@ -920,204 +934,168 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         }
         val subPageBackConsumers = remember { mutableIntStateOf(0) }
         CompositionLocalProvider(LocalSubPageBackSuppression provides subPageBackConsumers) {
-        // 启动验证做成单独的 screen：门槛未过时完全不组合应用界面，
-        // 因此验证页背后看不到书架/阅读界面，也没有可交互的入口
-        PrivateAppStartGate {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val navSharedTransitionScope = checkNotNull(LocalMainSharedTransitionScope.current)
-                // entryProvider 每次重建都会把各条目注册的 content/metadata 换成
-                // 全新的 lambda 实例，而 NavEntry 的相等判定要求 content 同身份、
-                // metadata 按值可比（lambda 只能按身份比）。摘栈瞬间库用最新一代
-                // provider 重建条目，与被摘栈手势开始时捕获的场景必然不相等，
-                // NavDisplay 松手校验 targetState == scene 失败就把预测手势判为
-                // "取消"——先退回当前页再重放一次摘栈（两拍闪），已组合的露出页
-                // 也随销毁重建冷启动。用 remember 锁住 provider 代次，跨重组不换代。
-                // 换代键只含会影响 mainEntryProvider 返回值的输入：相对 merge 前
-                // fork 版，上游合并后新增了 panesEnabled 入参，把派生它的
-                // listDetailEnabled 纳入键；useHomeCapsule 同时决定
-                // readAloudMorph 是否透传与 homePlaybackCapsuleEnabled，照旧参与换代。
-                val navEntryProvider = remember(
-                    backStack,
-                    configuration,
-                    mangaSettings.showMangaUi,
-                    useRail,
-                    navRouteTracker,
-                    navSharedTransitionScope,
-                    listDetailEnabled,
-                    useHomeCapsule,
-                    capsuleAnchorPreview,
-                ) {
-                    mainEntryProvider(
-                        backStack = backStack,
-                        configuration = configuration,
-                        showMangaUi = mangaSettings.showMangaUi,
-                        useRail = useRail,
-                        sharedTransitionScope = navSharedTransitionScope,
-                        panesEnabled = listDetailEnabled,
-                        onNavigationRailWidthChanged = { navigationRailWidth = it },
-                        navigateToRoute = { route ->
-                            if (route is MainRouteAudioPlay) {
-                                pageShellCapsuleScope.launch {
-                                    openPlayer(
-                                        PlaybackCapsuleState(
-                                            source = PlaybackCapsuleSource.AudioBook,
-                                            bookUrl = route.bookUrl.orEmpty(),
-                                            inBookshelf = route.inBookshelf,
-                                        )
-                                    )
-                                }
-                            } else {
-                                MainNavigator.navigateToRoute(
-                                    backStack,
-                                    route,
-                                    navRouteTracker
-                                )
-                            }
-                        },
-                        onNavigateBack = {
-                            MainNavigator.navigateBack(
-                                this@MainActivity,
-                                backStack,
-                                navRouteTracker
+        SharedTransitionLayout {
+            // 启动验证做成单独的 screen：门槛未过时完全不组合应用界面，
+            // 因此验证页背后看不到书架/阅读界面，也没有可交互的入口
+            PrivateAppStartGate {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .playerUnderlaySemantics(playerVisible || morphPresent)
+                    ) {
+                        val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+                        val viewModelDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
+                        val navEntryDecorators = remember(saveableDecorator, viewModelDecorator) {
+                            listOf(saveableDecorator, viewModelDecorator)
+                        }
+                        val modalOverlayStrategy = remember {
+                            ModalOverlaySceneStrategy(
+                                isTopEntry = isTopEntry,
+                                predictiveBackEnabled = { predictiveBackEnabled },
                             )
-                        },
-                        readAloudMorph = readAloudMorph.takeIf { useHomeCapsule },
-                        homePlaybackCapsuleEnabled = useHomeCapsule,
-                        capsuleAnchorPreview = capsuleAnchorPreview,
-                    )
-                }
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .playerUnderlaySemantics(playerVisible || morphPresent)
-                ) {
-                    NavDisplay(
-                        modifier = adaptiveDisplayModifier,
-                        backStack = backStack,
-                        // 交给 nav3 装上 SharedEntryInSceneNavEntryDecorator：这是跨 scene 保持
-                        // 共享元素登记的官方机制。少了它，书架 scene 一被销毁封面的登记就没了——
-                        // 打开书后「马上返回」还有封面转场、'待一会儿再返回'会退化成
-                        // 普通淡入淡出。
-                        sharedTransitionScope = navSharedTransitionScope,
-                        entryDecorators = listOf(
-                            rememberSaveableStateHolderNavEntryDecorator(),
-                            rememberViewModelStoreNavEntryDecorator(),
-                        ),
-                        sceneStrategies = listOf(
-                            remember {
-                                ModalOverlaySceneStrategy(
-                                    isTopEntry = isTopEntry,
-                                    predictiveBackEnabled = { predictiveBackEnabled },
-                                )
+                        }
+                        val listDetailStrategy = remember(listDetailEnabled) {
+                            ListDetailSceneStrategy(
+                                isEnabled = { listDetailEnabled },
+                                isEntryRetained = { contentKey ->
+                                    backStack.any { NavEntry(it) {}.contentKey == contentKey }
+                                },
+                                stackSize = { backStack.size },
+                                environment = { currentAdaptiveEnvironment },
+                                canCollapse = { !currentHasAdaptivePair },
+                            )
+                        }
+                        val singlePaneStrategy = remember { SinglePaneSceneStrategy<NavKey>() }
+                        val navSceneStrategies = remember(
+                            modalOverlayStrategy,
+                            listDetailStrategy,
+                            singlePaneStrategy,
+                        ) {
+                            listOf(modalOverlayStrategy, listDetailStrategy, singlePaneStrategy)
+                        }
+                        NavDisplay(
+                            modifier = adaptiveDisplayModifier.onGloballyPositioned {
+                                navigationDisplayLeft.floatValue = it.positionInRoot().x
                             },
-                            // 必须在 SinglePane 之前：宽窗口下把「列表/首页 → 详情」
-                            // 合成一个双栏场景，窄窗口自己 return null 退回单栏。
-                            remember(listDetailEnabled) {
-                                ListDetailSceneStrategy(
-                                    isEnabled = { listDetailEnabled },
-                                    isEntryRetained = { contentKey ->
-                                        backStack.any { NavEntry(it) {}.contentKey == contentKey }
-                                    },
-                                    stackSize = { backStack.size },
-                                    environment = { currentAdaptiveEnvironment },
-                                    canCollapse = { !currentHasAdaptivePair },
-                                )
-                            },
-                            SinglePaneSceneStrategy(),
-                        ),
-                        transitionSpec = {
-                            if (targetState is ListDetailScene) {
-                                // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
-                                // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                (slideIntoContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    initialOffset = { fullWidth -> fullWidth }
-                                ) + fadeIn(
-                                    animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
-                                        easing = LinearOutSlowInEasing
-                                    )
-                                )) togetherWith (slideOutOfContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    targetOffset = { fullWidth -> fullWidth / 4 }
-                                ) + fadeOut(
-                                    animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
-                                        easing = LinearOutSlowInEasing
-                                    )
-                                ))
-                            }
-                        },
-                        popTransitionSpec = {
-                            if (initialState is ListDetailScene) {
-                                // 返回时双栏要做「右栏滑出、左栏回满」的收拢动画，所以离场场景
-                                // 必须活到动画结束；淡出叠加在收拢之上，下方已经恢复成单栏的同一页面。
-                                EnterTransition.None togetherWith
-                                        fadeOut(
-                                            animationSpec = tween(
-                                                durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                                easing = LinearOutSlowInEasing
-                                            )
+                            backStack = backStack,
+                            // 分栏场景自行控制两侧宽度，不再叠加 Nav3 的整页共享变换。
+                            // 页面内的封面仍使用显式传入的共享作用域。
+                            sharedTransitionScope = if (hasAdaptivePair ||
+                                (listDetailEnabled && paneStack.lastOrNull() == MainRouteHome)
+                            ) null else this@SharedTransitionLayout,
+                            entryDecorators = navEntryDecorators,
+                            sceneStrategies = navSceneStrategies,
+                            sceneDecoratorStrategies = navigationSceneDecorators,
+                            transitionSpec = {
+                                navigationPreset(
+                                    navigationAnimationStyle,
+                                    true,
+                                    navigationLayoutDirection,
+                                    enabled = navigationAnimationEnabled,
+                                ) ?: if (targetState is ListDetailScene) {
+                                    // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
+                                    // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (slideIntoContainer(
+                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                        animationSpec = tween(
+                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        initialOffset = { fullWidth -> fullWidth }
+                                    ) + fadeIn(
+                                        animationSpec = tween(
+                                            durationMillis = NAV_FADE_DURATION_MILLIS,
+                                            easing = LinearOutSlowInEasing
                                         )
-                            } else {
-                                (slideIntoContainer(
+                                    )) togetherWith (slideOutOfContainer(
+                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                        animationSpec = tween(
+                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        targetOffset = { fullWidth -> fullWidth / 4 }
+                                    ) + fadeOut(
+                                        animationSpec = tween(
+                                            durationMillis = NAV_FADE_DURATION_MILLIS,
+                                            easing = LinearOutSlowInEasing
+                                        )
+                                    ))
+                                }
+                            },
+                            popTransitionSpec = {
+                                navigationPreset(
+                                    navigationAnimationStyle,
+                                    false,
+                                    navigationLayoutDirection,
+                                    enabled = navigationAnimationEnabled,
+                                ) ?: if (initialState is ListDetailScene) {
+                                    // 返回时双栏场景快速淡出（与右栏滑出同步，见 PaneSceneMetadata）；
+                                    // 到达的整页主页在下方保持静止，避免重复重排。
+                                    EnterTransition.None togetherWith
+                                            fadeOut(
+                                                animationSpec = tween(
+                                                    durationMillis = PANE_COLLAPSE_DURATION_MILLIS,
+                                                    easing = PaneEasing
+                                                )
+                                            )
+                                } else {
+                                    (slideIntoContainer(
+                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                        animationSpec = tween(
+                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        initialOffset = { fullWidth -> -fullWidth / 4 }
+                                    ) + fadeIn(
+                                        animationSpec = tween(
+                                            durationMillis = NAV_FADE_DURATION_MILLIS,
+                                            easing = LinearOutSlowInEasing
+                                        )
+                                    )) togetherWith (scaleOut(
+                                        targetScale = 0.8f,
+                                        animationSpec = tween(
+                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                            easing = FastOutSlowInEasing
+                                        )
+                                    ) + fadeOut(animationSpec = tween(durationMillis = NAV_FADE_DURATION_MILLIS)))
+                                }
+                            },
+                            predictivePopTransitionSpec = { swipeEdge ->
+                                navigationPreset(
+                                    navigationAnimationStyle,
+                                    false,
+                                    navigationLayoutDirection,
+                                    swipeEdge,
+                                    enabled = navigationAnimationEnabled,
+                                ) ?: ((slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                        easing = FastOutSlowInEasing
-                                    ),
+                                    animationSpec = tween(easing = FastOutSlowInEasing),
                                     initialOffset = { fullWidth -> -fullWidth / 4 }
-                                ) + fadeIn(
-                                    animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
-                                        easing = LinearOutSlowInEasing
-                                    )
-                                )) togetherWith (scaleOut(
+                                ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
                                     targetScale = 0.8f,
-                                    animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                        easing = FastOutSlowInEasing
-                                    )
-                                ) + fadeOut(animationSpec = tween(durationMillis = NAV_FADE_DURATION_MILLIS)))
-                            }
-                        },
-                        predictivePopTransitionSpec = { _ ->
-                            (slideIntoContainer(
-                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                animationSpec = tween(easing = FastOutSlowInEasing),
-                                initialOffset = { fullWidth -> -fullWidth / 4 }
-                            ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
-                                targetScale = 0.8f,
-                                animationSpec = tween(easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween()))
-                        },
-                        onBack = { MainNavigator.navigateBack(this@MainActivity, backStack) },
-                        entryProvider = navEntryProvider,
-                    )
-                }
-                // 全局胶囊与导航容器并列，始终画在阅读等 Nav3 叠层之上。
-                // 主页开启悬浮底栏时仍使用主页自己的圆形胶囊。
-                CompositionLocalProvider(
-                    // 收起完成后不再用残留进度给可点击胶囊加透明层。
-                    LocalReadAloudMorph provides readAloudMorph.takeIf {
-                        !useHomeCapsule && (playerVisible || readAloudMorph.progress.isRunning)
+                                    animationSpec = tween(easing = FastOutSlowInEasing)
+                                ) + fadeOut(animationSpec = tween())))
+                            },
+                            onBack = { MainNavigator.navigateBack(this@MainActivity, backStack) },
+                            entryProvider = navEntryProvider,
+                        )
                     }
-                ) {
-                    ReadAloudShellHost(
-                        showCapsule = pageShellShowCapsule,
-                        hidden = useHomeCapsule,
-                        anchorPreview = capsuleAnchorPreview,
-                        onCapsulePositionChanged = { x, y ->
+                    // 全局胶囊与导航容器并列，始终画在阅读等 Nav3 叠层之上。
+                    // 主页开启悬浮底栏时仍使用主页自己的圆形胶囊。
+                    CompositionLocalProvider(
+                        // 收起完成后不再用残留进度给可点击胶囊加透明层。
+                        LocalReadAloudMorph provides readAloudMorph.takeIf {
+                            !useHomeCapsule && (playerVisible || readAloudMorph.progress.isRunning)
+                        }
+                    ) {
+                        ReadAloudShellHost(
+                            showCapsule = pageShellShowCapsule,
+                            hidden = useHomeCapsule,
+                            anchorPreview = capsuleAnchorPreview,
+                            onCapsulePositionChanged = { x, y ->
                             pageShellCapsuleScope.launch {
                                 readAloudSettingsRepository.putCapsulePosition(x, y)
                             }

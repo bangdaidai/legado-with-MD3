@@ -51,8 +51,7 @@ class ReadBookStyleConfigRepository(
     override val currentState: ReadStyleState get() = _state.value
 
     override fun refresh() {
-        configStore.initConfigs()
-        configStore.initShareConfig()
+        configStore.reload()
         publishState()
     }
 

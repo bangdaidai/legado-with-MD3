@@ -3,6 +3,8 @@ package io.legado.app.data.repository
 import androidx.datastore.preferences.core.Preferences
 import io.legado.app.data.local.preferences.LocalPreferencesKeys
 import io.legado.app.domain.gateway.ChangeSourceSettingsGateway
+import io.legado.app.domain.model.ChapterMatchMode
+import io.legado.app.domain.model.ChangeSourceSortMode
 import io.legado.app.domain.model.settings.ChangeSourceSettings
 import io.legado.app.domain.model.settings.DEFAULT_WORD_COUNT_THRESHOLD
 import io.legado.app.domain.usecase.ChangeSourceMigrationOptions
@@ -59,6 +61,14 @@ internal fun Preferences.toChangeSourceSettings() = ChangeSourceSettings(
     wordCountThreshold = compatDsInt(LocalPreferencesKeys.CHANGE_SOURCE_WORD_COUNT_THRESHOLD.name)
         ?: DEFAULT_WORD_COUNT_THRESHOLD,
     keepOfficialMeta = compatDsBoolean(KEY_KEEP_OFFICIAL_META) ?: true,
+    chapterMatchMode = compatDsString(KEY_CHAPTER_MATCH_MODE)
+        ?.toIntOrNull()
+        ?.let(ChapterMatchMode::of)
+        ?: ChapterMatchMode.PROGRESS,
+    sortMode = compatDsString(KEY_SORT_MODE)
+        ?.toIntOrNull()
+        ?.let(ChangeSourceSortMode::of)
+        ?: ChangeSourceSortMode.DEFAULT,
     migrateChapters = compatDsBoolean(KEY_MIGRATE_CHAPTERS) ?: true,
     migrateReadingProgress = compatDsBoolean(KEY_MIGRATE_READING_PROGRESS) ?: true,
     migrateGroup = compatDsBoolean(KEY_MIGRATE_GROUP) ?: true,
@@ -80,6 +90,8 @@ internal fun ChangeSourceSettings.toPrefMap(): Map<String, Any?> = mapOf(
     LocalPreferencesKeys.CHANGE_SOURCE_LOAD_WORD_COUNT.name to loadWordCount,
     LocalPreferencesKeys.CHANGE_SOURCE_FILTER_LOW_WORD_COUNT.name to filterLowWordCount,
     LocalPreferencesKeys.CHANGE_SOURCE_WORD_COUNT_THRESHOLD.name to wordCountThreshold,
+    KEY_CHAPTER_MATCH_MODE to chapterMatchMode.value,
+    KEY_SORT_MODE to sortMode.value,
     KEY_MIGRATE_CHAPTERS to migrateChapters,
     KEY_MIGRATE_READING_PROGRESS to migrateReadingProgress,
     KEY_MIGRATE_GROUP to migrateGroup,
@@ -91,6 +103,8 @@ internal fun ChangeSourceSettings.toPrefMap(): Map<String, Any?> = mapOf(
     KEY_DELETE_DOWNLOADED_CHAPTERS to deleteDownloadedChapters,
 )
 
+private const val KEY_CHAPTER_MATCH_MODE = "chapterMatchMode"
+private const val KEY_SORT_MODE = "changeSourceSortMode"
 private const val KEY_MIGRATE_CHAPTERS = "migrateChapters"
 private const val KEY_MIGRATE_READING_PROGRESS = "migrateReadingProgress"
 private const val KEY_MIGRATE_GROUP = "migrateGroup"

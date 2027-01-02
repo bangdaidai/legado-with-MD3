@@ -1481,6 +1481,7 @@ class BookInfoViewModel(
                         }
                         bookRepository.deleteChaptersByBook(oldBook.bookUrl)
                         bookRepository.insertChapters(*chapters.toTypedArray())
+                        BookHelp.pruneChapterSources(book, chapters)
                         ReadBook.onChapterListUpdated(book, oldBook.bookUrl)
                     }
                     currentBook = book

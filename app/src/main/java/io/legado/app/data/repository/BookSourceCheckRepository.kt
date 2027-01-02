@@ -14,6 +14,7 @@ import io.legado.app.domain.gateway.CheckSourceSettingsGateway
 import io.legado.app.exception.ContentEmptyException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.exception.TocEmptyException
+import io.legado.app.help.source.SourceCheckMode
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.jsSource.isJsSource
 import io.legado.app.model.webBook.WebBook
@@ -26,12 +27,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.mozilla.javascript.WrappedException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
 
@@ -43,24 +48,31 @@ class BookSourceCheckRepository(
     override val state = _state.asStateFlow()
 
     override suspend fun check(sourceIds: Set<String>, keyword: String) {
-        if (sourceIds.isEmpty() || _state.value.isRunning) return
-        val settings = settingsGateway.currentSettings
-        _state.value = BookSourceCheckState(
+        val previous = _state.value
+        if (sourceIds.isEmpty() || previous.isRunning) return
+        val settings = settingsGateway.currentSettings.normalized()
+        val initial = BookSourceCheckState(
             isRunning = true,
             total = sourceIds.size,
             results = sourceIds.associateWith {
                 BookSourceCheckResult(BookSourceCheckStatus.Pending)
             },
         )
-        val dispatcher = Executors.newFixedThreadPool(settings.threadCount)
+        // 同时收到多个请求时只能启动一批，避免相互覆盖进度和结果。
+        if (!_state.compareAndSet(previous, initial)) return
+        val workerCount = minOf(settings.threadCount, initial.total)
+        val dispatcher = Executors.newFixedThreadPool(workerCount)
             .asCoroutineDispatcher()
         var completedNormally = false
         try {
             coroutineScope {
-                sourceIds.map { id ->
-                    async(dispatcher) {
-                        runCatching { checkOne(id, keyword, settings) }
-                            .onFailure { error ->
+                // 网络和数据库挂起时会让出线程。每个协程完成当前书源后再领取下一个。
+                val pending = ConcurrentLinkedQueue(initial.results.keys)
+                repeat(workerCount) {
+                    launch(dispatcher) {
+                        while (isActive) {
+                            val id = pending.poll() ?: break
+                            runCatching { checkOne(id, keyword, settings) }.onFailure { error ->
                                 coroutineContext.ensureActive()
                                 updateResult(
                                     id = id,
@@ -70,8 +82,9 @@ class BookSourceCheckRepository(
                                     detail = error.displayMessage(),
                                 )
                             }
+                        }
                     }
-                }.awaitAll()
+                }
             }
             completedNormally = true
         } finally {
@@ -123,7 +136,9 @@ class BookSourceCheckRepository(
         )
         val result = runCatching {
             withTimeout(settings.timeoutMillis) {
-                checkSource(source, keyword, settings)
+                withContext(SourceCheckMode) {
+                    checkSource(source, keyword, settings)
+                }
             }
         }
         result.onSuccess {
@@ -177,7 +192,13 @@ class BookSourceCheckRepository(
             }
             state.copy(
                 completed = completed,
-                currentSourceName = name.ifBlank { state.currentSourceName },
+                // 只有真正完成的条目才推进进度文案，避免并发校验时名字在多个
+                // “正在校验”之间来回跳动；completed 未变时名称保持不变。
+                currentSourceName = if (status.isTerminal) {
+                    name.ifBlank { state.currentSourceName }
+                } else {
+                    state.currentSourceName
+                },
                 results = state.results + (
                     id to BookSourceCheckResult(status, failure, detail)
                     ),
@@ -367,11 +388,27 @@ internal fun resolveProbePort(scheme: String?, port: Int): Int =
  * 单个书源校验失败后的分组判定。`null` 表示不额外标记分组
  * （`NoStackTraceException` 已经携带具体失效分组）。
  */
-internal fun checkFailureGroup(error: Throwable): String? = when (error) {
+internal fun checkFailureGroup(error: Throwable): String? = when (val cause = error.unwrapRhino()) {
     is TimeoutCancellationException -> GROUP_TIMEOUT
+    is NoStackTraceException -> null
     is ScriptException, is WrappedException -> GROUP_JS_INVALID
-    !is NoStackTraceException -> GROUP_SITE_INVALID
-    else -> null
+    else -> GROUP_SITE_INVALID
+}
+
+/**
+ * Rhino 会把 JS 里抛出的 Java 异常再包一层 [WrappedException]（[ScriptException] 还可能再包一层）。
+ * 只还原明确的业务信号，避免普通 JS 运行错误或网络异常被改判；否则校验时跳过人工验证等
+ * [NoStackTraceException] 会被误标成「js失效」。
+ */
+private fun Throwable.unwrapRhino(): Throwable {
+    if (this !is WrappedException && this !is ScriptException) return this
+    val wrapped = when (this) {
+        is WrappedException -> this
+        is ScriptException -> cause as? WrappedException
+        else -> null
+    } ?: return this
+    val inner = wrapped.wrappedException
+    return if (inner is NoStackTraceException || inner is TimeoutCancellationException) inner else this
 }
 
 /**
@@ -384,5 +421,7 @@ internal fun bookFailureGroup(type: String, error: Throwable): String? = when (e
 }
 
 private fun Throwable?.displayMessage(): String? =
-    this?.localizedMessage?.takeIf { it.isNotBlank() }
-        ?: this?.javaClass?.simpleName?.takeIf { it.isNotBlank() }
+    this?.unwrapRhino()?.let { error ->
+        error.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: error.javaClass.simpleName.takeIf { it.isNotBlank() }
+    }

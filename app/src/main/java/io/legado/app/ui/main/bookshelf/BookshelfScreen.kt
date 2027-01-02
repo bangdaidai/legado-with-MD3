@@ -133,6 +133,7 @@ import io.legado.app.ui.main.LocalMainPagerTopBarHost
 import io.legado.app.ui.main.MainPagerPageChromeEffect
 import io.legado.app.ui.main.MainPagerTopBarHost
 import io.legado.app.ui.main.bookCoverSharedElementKey
+import io.legado.app.ui.main.shelfShellSharedTransitionOverlay
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.ProvideAppDensity
@@ -623,6 +624,13 @@ fun BookshelfScreen(
             )
         },
         topBar = {
+            Box(
+                modifier = Modifier.shelfShellSharedTransitionOverlay(
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    readerInSharedTransition = readerInSharedTransition,
+                )
+            ) {
             BookshelfTopBar(
                 uiState = uiState,
                 pagerTopBarHost = pagerTopBarHost,
@@ -1037,6 +1045,7 @@ fun BookshelfScreen(
                     }
                 }
             )
+            }
         }
     ) { paddingValues ->
         val currentGroup = if (uiState.isSearch) {
@@ -1809,12 +1818,16 @@ private fun BookshelfOverlays(
             onIntent(BookshelfIntent.CreateSeries(name, seriesCreate?.bookUrls.orEmpty()))
         },
         // 当前分组里已有的系列名，选中即可把书移入已有系列
-        suggestions = remember(uiState.items, uiState.privateAccess, uiState.privateSettings) {
+        suggestions = if (seriesCreate != null) remember(
+            uiState.items,
+            uiState.privateAccess,
+            uiState.privateSettings
+        ) {
             uiState.items
                 .filterNot { uiState.isBookLocked(it) }
                 .mapNotNull { it.book.seriesId?.takeIf(String::isNotBlank) }
                 .distinct()
-        },
+        } else emptyList(),
     )
 
     val seriesRename = activeOverlay as? BookshelfOverlay.SeriesRename

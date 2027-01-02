@@ -3,7 +3,9 @@ package io.legado.app.domain.usecase
 import io.legado.app.constant.BookType
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.domain.model.ChapterMatchMode
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.removeType
 
@@ -22,11 +24,14 @@ internal fun Book.migrateInto(
     options: ChangeSourceMigrationOptions,
     defaultReplaceEnabled: Boolean,
     chineseConverterType: Int,
+    chapterMatchMode: ChapterMatchMode = ChapterMatchMode.PROGRESS,
+    keepOfficialMeta: Boolean = false,
+    isOfficialSource: (String) -> Boolean = { false },
 ) {
     target.totalChapterNum = chapters.size
     if (options.migrateReadingProgress && chapters.isNotEmpty()) {
         target.durChapterIndex = BookHelp
-            .getDurChapter(durChapterIndex, durChapterTitle, chapters, totalChapterNum)
+            .getDurChapter(durChapterIndex, durChapterTitle, chapters, totalChapterNum, chapterMatchMode)
             .coerceIn(0, chapters.lastIndex)
         target.durChapterTitle = chapters[target.durChapterIndex].getDisplayTitle(
             ContentProcessor.get(target.name, target.origin).getTitleReplaceRules(),
@@ -64,7 +69,8 @@ internal fun Book.migrateInto(
     }
     target.canUpdate = canUpdate
     target.disableReadRecord = disableReadRecord
-    if (config.fixedType) {
+    // 换源到本地文件时不能套用旧书的固定类型，否则会盖掉 local 类型位，isLocal 失效读不出正文
+    if (config.fixedType && !target.isLocal) {
         target.type = type
     }
     if (options.migrateReadConfig) {
@@ -72,6 +78,27 @@ internal fun Book.migrateInto(
     }
     if (target.wordCount.isNullOrBlank()) {
         target.wordCount = wordCount
+    }
+    // 保持正版基础信息：切换到非正版书源时，保留旧书基础元信息不被新源覆盖
+    if (keepOfficialMeta && !isOfficialSource(target.origin)) {
+        target.name = name
+        target.author = author
+        target.customCoverUrl = customCoverUrl
+        target.coverUrl = coverUrl
+        target.customIntro = customIntro
+        target.intro = intro
+        target.kind = kind
+        target.wordCount = wordCount
+    }
+    // 换源到本地文件后，刷新会走 LocalBook.upBookInfo 重新解析文件，把 intro/coverUrl 覆盖成文件自带的。
+    // 把迁移过来的简介和封面固化到 custom 字段：显示走 getDisplayIntro()/getDisplayCover()，重新解析盖不掉。
+    if (target.isLocal) {
+        if (target.customIntro.isNullOrBlank() && !target.intro.isNullOrBlank()) {
+            target.customIntro = target.intro
+        }
+        if (target.customCoverUrl.isNullOrBlank() && !target.coverUrl.isNullOrBlank()) {
+            target.customCoverUrl = target.coverUrl
+        }
     }
     target.removeType(BookType.updateError)
 }

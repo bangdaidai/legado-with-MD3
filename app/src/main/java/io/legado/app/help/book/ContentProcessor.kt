@@ -199,10 +199,15 @@ class ContentProcessor private constructor(
         paragraphIndent: String?,
         settings: SettingsSnapshot = captureSettings(),
         includePresentation: Boolean = false,
+        chapterOverridden: Boolean? = null,
         localPresentationProvider: (() -> ReaderLocalPresentation?)?,
     ): BookContent {
         val indent = paragraphIndent ?: ReadBookConfig.paragraphIndent
-        val canonicalInput = content
+        // 临时源的 <big>、标题、列表等会覆盖阅读器的字号和缩进。保留缓存原稿，
+        // 仅将本章替换稿投影到普通段落通道，让编辑、书签与分页使用相同的文本坐标。
+        val canonicalInput = if (content.contains("<usehtml>") &&
+            book.bookUrl == chapter.bookUrl && (chapterOverridden ?: (BookHelp.chapterSource(book, chapter) != null))
+        ) MixedContentSegments.toPlainText(content) else content
         var presentation = if (includePresentation && !includeTitle && settings.adaptSpecialStyle &&
             (book.isEpub || book.isMobi || book.isMarkdown)) {
             try {
@@ -249,7 +254,8 @@ class ContentProcessor private constructor(
         if (content != "null") {
             // 去除重复标题；标题改写后的形式也必须能匹配正文开头。
             val fileName = chapter.getFileName("nr")
-            if (!removeSameTitleCache.contains(fileName)) try {
+            // 空章名会让正则只匹配前缀，误删正文开头的标点和书名。
+            if (chapter.title.isNotBlank() && !removeSameTitleCache.contains(fileName)) try {
                 val name = Regex.escape(book.name)
                 var title = chapter.title.escapeRegex().replace(spaceRegex, "\\\\s*")
                 var match = if (chapter.title.isNotBlank()) {

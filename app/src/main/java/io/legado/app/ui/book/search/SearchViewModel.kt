@@ -2,26 +2,25 @@ package io.legado.app.ui.book.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.legado.app.domain.gateway.DownloadCacheSettingsGateway
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.local.preferences.LocalPreferencesKeys
-import io.legado.app.data.repository.SettingsRepository
 import io.legado.app.data.repository.SearchRepository
+import io.legado.app.data.repository.SettingsRepository
+import io.legado.app.domain.gateway.DownloadCacheSettingsGateway
 import io.legado.app.domain.model.BookSearchScope
-import io.legado.app.domain.model.BookShelfState
 import io.legado.app.domain.model.ContentQualityConfig
 import io.legado.app.domain.model.ContentQualityProgress
 import io.legado.app.domain.model.MatchMode
 import io.legado.app.domain.usecase.AddToBookshelfUseCase
-import io.legado.app.domain.usecase.BookSearchControl
 import io.legado.app.domain.usecase.BookSearchRequest
-import io.legado.app.domain.usecase.BookShelfKey
+import io.legado.app.domain.usecase.BookSearchSessionManager
+import io.legado.app.domain.usecase.BookSearchSessionState
 import io.legado.app.domain.usecase.CheckBookContentQualityUseCase
 import io.legado.app.domain.usecase.ExploreBooksUseCase
 import io.legado.app.domain.usecase.ResolveBookShelfStateUseCase
-import io.legado.app.domain.usecase.SearchBooksUseCase
-import io.legado.app.domain.usecase.SearchRunEvent
+import io.legado.app.domain.usecase.ResolveBookshelfConflictUseCase
+import io.legado.app.ui.book.conflict.BookshelfConflictController
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
@@ -34,27 +33,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import splitties.init.appCtx
+import kotlinx.coroutines.cancel
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModel(
     private val repository: SearchRepository,
     private val resolveBookShelfStateUseCase: ResolveBookShelfStateUseCase,
-    private val searchBooksUseCase: SearchBooksUseCase,
+    private val searchSessionManager: BookSearchSessionManager,
     private val exploreBooksUseCase: ExploreBooksUseCase,
     private val addToBookshelfUseCase: AddToBookshelfUseCase,
+    private val resolveBookshelfConflictUseCase: ResolveBookshelfConflictUseCase,
     private val checkBookContentQualityUseCase: CheckBookContentQualityUseCase,
     private val localPreferencesRepository: SettingsRepository,
     private val downloadCacheSettingsGateway: DownloadCacheSettingsGateway,
@@ -63,9 +69,6 @@ class SearchViewModel(
     private val searchLayoutMode = localPreferencesRepository
         .getPreference(LocalPreferencesKeys.SEARCH_LAYOUT_MODE, 0)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
-    private val suppressSearchPopupFlow = localPreferencesRepository
-        .getPreference(LocalPreferencesKeys.SUPPRESS_SEARCH_POPUP, false)
 
     fun toggleSearchLayout() {
         viewModelScope.launch {
@@ -81,6 +84,9 @@ class SearchViewModel(
         .distinctUntilChanged()
         .map { MatchMode.of(it) }
 
+    private val suppressSearchPopupFlow = localPreferencesRepository
+        .getPreference(LocalPreferencesKeys.SUPPRESS_SEARCH_POPUP, false)
+
     private val _uiState = MutableStateFlow(
         SearchUiState(
             scopeDisplay = SearchScope("").display,
@@ -94,49 +100,116 @@ class SearchViewModel(
     private val _effects = MutableSharedFlow<SearchEffect>(extraBufferCapacity = 16)
     val effects = _effects.asSharedFlow()
 
+    private val conflictController = BookshelfConflictController(
+        scope = viewModelScope,
+        addToBookshelfUseCase = addToBookshelfUseCase,
+        resolveBookshelfConflictUseCase = resolveBookshelfConflictUseCase,
+    )
+
     private val queryFlow = MutableStateFlow("")
-    private val bookshelfKeys = MutableStateFlow<Set<BookShelfKey>>(emptySet())
     private var persistedSearchScopeRaw = ""
     private var hasTemporaryScope = false
     private val searchScope = SearchScope("")
     private val searchScopeReady = CompletableDeferred<Unit>()
     private val preferenceWriteScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val searchControl = BookSearchControl()
-    private val searchResultBooks = LinkedHashMap<SearchResultKey, SearchBook>()
 
     private var initializeJob: Job? = null
     private var lastInitializedKey: String? = null
     private var lastInitializedScopeRaw: String? = null
     private var hasInitialized = false
-    private var searchJob: Job? = null
-    private var expandedSourceJob: Job? = null
-    private var currentSearchPage = 1
-    private var resultCountBeforeCurrentPage = 0
-    private var wasSearching = false
+    private var appliedSessionId = 0L
+    private var lastError = searchSessionManager.state.value.let { it.sessionId to it.errorVersion }
     private var contentQualityJob: Job? = null
+    private var expandedSourceJob: Job? = null
 
     init {
         syncScopeState()
+        observeBookshelfConflict()
         observeSearchScope()
         observeEnabledGroups()
         observeEnabledSources()
-        observeBookshelf()
+        observeSearchResults()
         observeQueryHistory()
         observeQueryBookshelfHints()
         observeMatchMode()
-        viewModelScope.launch {
-            searchLayoutMode.collect { mode -> _uiState.update { it.copy(layoutMode = mode) } }
-        }
+        observeSearchSession()
         viewModelScope.launch {
             suppressSearchPopupFlow.collect { enabled ->
                 _uiState.update { it.copy(suppressSearchPopup = enabled) }
             }
         }
+        viewModelScope.launch {
+            searchLayoutMode.collect { mode -> _uiState.update { it.copy(layoutMode = mode) } }
+        }
+    }
+
+    private fun observeSearchSession() {
+        viewModelScope.launch {
+            searchSessionManager.state.collect { session ->
+                applySessionState(session)
+            }
+        }
+    }
+
+    private fun applySessionState(session: BookSearchSessionState) {
+        if (session.sessionId == 0L || session.sessionId != searchSessionManager.state.value.sessionId) return
+        if (session.errorMessage != null &&
+            (lastError.first != session.sessionId || session.errorVersion > lastError.second)
+        ) {
+            lastError = session.sessionId to session.errorVersion
+            emitEffect(SearchEffect.ShowMessage(session.errorMessage))
+        }
+        if (appliedSessionId != session.sessionId) {
+            appliedSessionId = session.sessionId
+            replaceLocalResults(session)
+        }
+        _uiState.update { state ->
+            val emptyAction = when {
+                session.finishedEmpty && session.results.isEmpty() && !searchScope.isAll() -> {
+                    SearchEmptyScopeAction(
+                        scopeDisplay = searchScope.display,
+                        wasMatchMode = state.matchMode,
+                    )
+                }
+
+                session.results.isNotEmpty() -> null
+                else -> state.emptyScopeAction
+            }
+            state.copy(
+                isSearching = session.isSearching,
+                isPaused = session.isPaused,
+                isManualStop = session.isCancelled,
+                searchFailed = session.errorMessage != null,
+                hasMore = session.hasMore,
+                processedSources = session.processedSources,
+                totalSources = session.totalSources,
+                emptyScopeAction = emptyAction,
+            )
+        }
     }
 
     fun onAddToShelf(book: SearchBook) {
+        conflictController.addToShelf(book)
+    }
+
+    private fun observeBookshelfConflict() {
         viewModelScope.launch {
-            addToBookshelfUseCase.execute(book)
+            conflictController.conflict.collect { conflict ->
+                _uiState.update { it.copy(bookshelfConflict = conflict) }
+            }
+        }
+        viewModelScope.launch {
+            conflictController.isResolving.collect { resolving ->
+                _uiState.update { it.copy(isResolvingBookshelfConflict = resolving) }
+            }
+        }
+        viewModelScope.launch {
+            conflictController.effects.collect { effect ->
+                when (effect) {
+                    is BookshelfConflictController.Effect.ShowMessage ->
+                        _effects.emit(SearchEffect.ShowMessage(appCtx.getString(effect.messageRes)))
+                }
+            }
         }
     }
 
@@ -148,21 +221,8 @@ class SearchViewModel(
             SearchIntent.LoadMore -> loadMore()
             SearchIntent.StopSearch -> stopSearch()
             SearchIntent.ClearSearchResults -> clearSearchResults()
-            SearchIntent.PauseEngine -> {
-                wasSearching = wasSearching || (searchJob?.isActive == true)
-                searchControl.pause()
-            }
-
-            SearchIntent.ResumeEngine -> {
-                searchControl.resume()
-                if (wasSearching) {
-                    val state = _uiState.value
-                    if (state.committedQuery.isNotBlank() && searchJob?.isActive != true) {
-                        startSearch(state.committedQuery, currentSearchPage)
-                    }
-                    wasSearching = false
-                }
-            }
+            SearchIntent.PauseEngine -> searchSessionManager.pause()
+            SearchIntent.ResumeEngine -> searchSessionManager.resume()
             is SearchIntent.UseHistoryKeyword -> {
                 updateQuery(intent.keyword, showSuggestions = false)
                 submitSearch(intent.keyword)
@@ -181,9 +241,35 @@ class SearchViewModel(
                 )
             }
 
-            is SearchIntent.AddToShelf -> viewModelScope.launch {
-                addToBookshelfUseCase.execute(intent.book)
+            is SearchIntent.AddToShelf -> conflictController.addToShelf(intent.book)
+
+            SearchIntent.DismissBookshelfConflict -> conflictController.dismiss()
+
+            is SearchIntent.OpenBookshelfConflictBook -> {
+                // 先收起 Sheet 再导航：目标页与返回后的本页都会复用这份冲突状态，
+                // 不收起来的话返回时 Sheet 会被重新显示并吃掉一次返回键。
+                conflictController.dismiss()
+                emitEffect(
+                    SearchEffect.OpenBookInfo(
+                        name = intent.summary.name,
+                        author = intent.summary.author,
+                        bookUrl = intent.summary.bookUrl,
+                        origin = intent.summary.origin,
+                        coverPath = intent.summary.displayCover,
+                        sharedCoverKey = null,
+                    )
+                )
             }
+
+            is SearchIntent.CoexistWithBookshelfConflict -> conflictController.coexist(
+                intent.existingBookUrl,
+                intent.options,
+            )
+
+            is SearchIntent.MigrateBookshelfConflict -> conflictController.migrate(
+                intent.existingBookUrl,
+                intent.options,
+            )
 
             is SearchIntent.OpenBookshelfBook -> {
                 emitEffect(
@@ -261,16 +347,6 @@ class SearchViewModel(
                 }
             }
 
-            is SearchIntent.ToggleSuppressSearchPopup -> {
-                _uiState.update { it.copy(suppressSearchPopup = intent.enabled) }
-                viewModelScope.launch {
-                    localPreferencesRepository.updatePreference(
-                        LocalPreferencesKeys.SUPPRESS_SEARCH_POPUP,
-                        intent.enabled,
-                    )
-                }
-            }
-
             is SearchIntent.ToggleSourceType -> {
                 _uiState.update { state ->
                     val current = state.selectedSourceTypes
@@ -304,6 +380,16 @@ class SearchViewModel(
                 searchScope.remove(intent.scopeName)
                 persistSearchScope()
                 syncScopeState(restartSearch = true, oldScope = oldScope)
+            }
+
+            is SearchIntent.ToggleSuppressSearchPopup -> {
+                _uiState.update { it.copy(suppressSearchPopup = intent.enabled) }
+                viewModelScope.launch {
+                    localPreferencesRepository.updatePreference(
+                        LocalPreferencesKeys.SUPPRESS_SEARCH_POPUP,
+                        intent.enabled,
+                    )
+                }
             }
 
             is SearchIntent.SetMatchMode -> {
@@ -399,10 +485,8 @@ class SearchViewModel(
     }
 
     override fun onCleared() {
-        stopSearch(manualStop = false)
+        // 搜索会话由应用级 BookSearchSessionManager 持有，离开页面不取消搜索。
         contentQualityJob?.cancel()
-        // 自建 scope 的 SupervisorJob 不随 ViewModel 销毁，不 cancel 就是一次泄漏
-        preferenceWriteScope.cancel()
         super.onCleared()
     }
 
@@ -424,7 +508,18 @@ class SearchViewModel(
         lastInitializedScopeRaw = normalizedScopeRaw
         hasInitialized = true
 
-        val temporaryScope = scopeRaw?.takeIf { it.isNotBlank() }
+        val session = searchSessionManager.state.value
+        // 隐式返回接回当前会话；显式要求其他搜索范围则不能复用同名查询。
+        if (session.keyword.isNotBlank() &&
+            (normalizedKey.isNullOrBlank() || normalizedKey == session.keyword) &&
+            (normalizedScopeRaw == null || normalizedScopeRaw == session.scope.raw)
+        ) {
+            applySessionState(session)
+            return
+        }
+        if (isSameRequest && _uiState.value.query.isNotEmpty()) return
+
+        val temporaryScope = normalizedScopeRaw
         if (temporaryScope != null) {
             hasTemporaryScope = true
             searchScope.update(temporaryScope, postValue = false)
@@ -434,13 +529,6 @@ class SearchViewModel(
             searchScope.update(persistedSearchScopeRaw, postValue = false)
             syncScopeState()
         }
-
-        // When the ViewModel already holds a non-empty committed query,
-        // it means a search session is in progress or completed.
-        // This happens when returning from BookInfo — the LaunchedEffect
-        // re-fires but we must not wipe the existing results.
-        val hasActiveSearch = _uiState.value.committedQuery.isNotEmpty()
-        if (isSameRequest && hasActiveSearch) return
 
         clearSearchResults()
 
@@ -473,16 +561,28 @@ class SearchViewModel(
         }
     }
 
-    private fun observeBookshelf() {
+    private fun observeSearchResults() {
         viewModelScope.launch {
-            repository.bookshelfKeys
-                .catch { emit(emptySet()) }
-                .collect { keys ->
-                    bookshelfKeys.value = keys
-                    _uiState.update { state ->
-                        state.copy(results = state.results.withShelfState(keys).toImmutableList())
-                    }
+            val snapshots = searchSessionManager.state.distinctUntilChanged { old, new ->
+                old.sessionId == new.sessionId && old.results === new.results
+            }
+            val shelf = repository.bookshelfKeys
+                .onStart { emit(emptySet()) }
+                .distinctUntilChanged()
+                .map { resolveBookShelfStateUseCase.indexed(it) }
+            combine(snapshots, shelf) { session, resolveShelf ->
+                val items = session.results.sortedWithSearchPriority(session.keyword, session.matchMode)
+                    .map { book ->
+                        SearchResultItemUi(book, resolveShelf(book.name, book.author, book.bookUrl))
+                    }.toImmutableList()
+                session to items
+            }.flowOn(Dispatchers.Default).conflate().collect { (session, items) ->
+                val current = searchSessionManager.state.value
+                if (session.sessionId == current.sessionId && session.results === current.results) {
+                    if (appliedSessionId != current.sessionId) applySessionState(current)
+                    _uiState.update { it.copy(results = items) }
                 }
+            }
         }
     }
 
@@ -515,7 +615,9 @@ class SearchViewModel(
     private fun observeMatchMode() {
         viewModelScope.launch {
             matchModeFlow.collect { mode ->
-                _uiState.update { it.copy(matchMode = mode) }
+                if (searchSessionManager.state.value.keyword.isBlank()) {
+                    _uiState.update { it.copy(matchMode = mode) }
+                }
             }
         }
     }
@@ -543,43 +645,40 @@ class SearchViewModel(
     private fun submitSearch(keyOverride: String? = null) {
         val keyword = keyOverride?.trim() ?: queryFlow.value.trim()
         if (keyword.isBlank()) return
+        // IME 搜索键在部分输入法/搜索栏实现里会同时触发 onSearch 与 onKeyboardAction，
+        // 同一关键词刚刚启动、尚未产生任何进度时忽略重复提交，避免书源请求被跑两遍。
+        val runningSession = searchSessionManager.state.value
+        val state = _uiState.value
+        val types = state.selectedSourceTypes.takeIf { it.isNotEmpty() }
+        if (runningSession.keyword == keyword &&
+            runningSession.isSearching &&
+            runningSession.processedSources == 0 &&
+            state.committedQuery == keyword &&
+            runningSession.matchMode == state.matchMode &&
+            runningSession.scope.raw == searchScope.toString() &&
+            runningSession.types == types &&
+            runningSession.suppressPopup == state.suppressSearchPopup
+        ) {
+            return
+        }
 
         updateQuery(keyword, showSuggestions = false)
-
-        // Cancel the old search job BEFORE clearing results to prevent
-        // stale Progress events from re-inserting books into the map.
-        searchJob?.cancel()
-        searchJob = null
-
-        currentSearchPage = 1
-        searchResultBooks.clear()
-        _uiState.update {
-            it.copy(
-                committedQuery = keyword,
-                results = persistentListOf(),
-                isManualStop = false,
-                hasMore = true,
-                processedSources = 0,
-                totalSources = 0,
-                emptyScopeAction = null,
-                expandedSourceUrl = null,
-                expandedSourceName = null,
-                expandedSourceBooks = persistentListOf(),
-                expandedSourceLoading = false,
-                expandedSourceEnd = false,
-                expandedSourceError = null,
-                expandedSourcePage = 1,
-                showExpandedSource = false,
-                expandedSourceSavedScrollIndex = 0,
-                expandedSourceSavedScrollOffset = 0,
-                contentQuality = ContentQualityUiState(),
-            )
-        }
 
         viewModelScope.launch {
             repository.saveSearchKeyword(keyword)
         }
-        startSearch(keyword, currentSearchPage)
+        searchSessionManager.start(
+            BookSearchRequest(
+                keyword = keyword,
+                page = 1,
+                scope = BookSearchScope(searchScope.toString()),
+                matchMode = state.matchMode,
+                concurrency = downloadCacheSettingsGateway.currentSettings.threadCount,
+                types = types,
+                suppressPopup = state.suppressSearchPopup,
+            )
+        )
+        applySessionState(searchSessionManager.state.value)
     }
 
     private fun loadMore() {
@@ -588,125 +687,46 @@ class SearchViewModel(
         if (state.committedQuery.isBlank()) return
         if (!state.hasMore) return
 
-        currentSearchPage += 1
-        _uiState.update {
-            it.copy(
-                isManualStop = false,
-                showSuggestions = false,
-            )
-        }
-        startSearch(state.committedQuery, currentSearchPage)
-    }
-
-    private fun startSearch(keyword: String, page: Int) {
-        searchJob?.cancel()
-        searchControl.resume()
-        resultCountBeforeCurrentPage = searchResultBooks.size
-        wasSearching = true
-        searchJob = viewModelScope.launch {
-            try {
-                searchBooksUseCase
-                    .execute(
-                        BookSearchRequest(
-                            keyword = keyword,
-                            page = page,
-                            scope = BookSearchScope(searchScope.toString()),
-                            matchMode = _uiState.value.matchMode,
-                            concurrency = downloadCacheSettingsGateway.currentSettings.threadCount,
-                            types = _uiState.value.selectedSourceTypes.takeIf { it.isNotEmpty() },
-                            suppressPopup = _uiState.value.suppressSearchPopup,
-                        ),
-                        searchControl
-                    )
-                    .collect { event -> handleSearchEvent(event) }
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Throwable) {
-                wasSearching = false
-                _uiState.update { it.copy(isSearching = false) }
-                exception.localizedMessage
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { emitEffect(SearchEffect.ShowMessage(it)) }
-            }
-        }
-    }
-
-    private fun handleSearchEvent(event: SearchRunEvent) {
-        when (event) {
-            SearchRunEvent.Started -> {
-                _uiState.update { it.copy(isSearching = true) }
-            }
-
-            is SearchRunEvent.Progress -> {
-                removeSearchResults(event.removedBookUrls)
-                mergeSearchResults(event.upsertBooks)
-                _uiState.update {
-                    it.copy(
-                        results = buildSearchResultItems(
-                            shelf = bookshelfKeys.value,
-                        ).toImmutableList(),
-                        processedSources = event.processedSources,
-                        totalSources = event.totalSources,
-                    )
-                }
-            }
-
-            is SearchRunEvent.Finished -> {
-                wasSearching = false
-                _uiState.update { state ->
-                    val emptyAction = if (searchResultBooks.isEmpty() && event.isEmpty && !searchScope.isAll()) {
-                        SearchEmptyScopeAction(
-                            scopeDisplay = searchScope.display,
-                            wasMatchMode = state.matchMode,
-                        )
-                    } else {
-                        null
-                    }
-                    val hasNewPageResults = searchResultBooks.size > resultCountBeforeCurrentPage
-                    val exactSearchShouldStopAfterFirstPage =
-                        state.matchMode == MatchMode.EXACT &&
-                            currentSearchPage == 1 &&
-                            searchResultBooks.size <= EXACT_SEARCH_SINGLE_PAGE_RESULT_THRESHOLD
-                    state.copy(
-                        isSearching = false,
-                        hasMore = event.hasMore &&
-                            hasNewPageResults &&
-                            !exactSearchShouldStopAfterFirstPage,
-                        emptyScopeAction = emptyAction,
-                    )
-                }
-            }
-        }
+        _uiState.update { it.copy(showSuggestions = false) }
+        searchSessionManager.loadMore(downloadCacheSettingsGateway.currentSettings.threadCount)
     }
 
     private fun stopSearch(manualStop: Boolean = true) {
-        searchJob?.cancel()
-        searchJob = null
-        wasSearching = false
+        searchSessionManager.cancel(markCancelled = manualStop)
         _uiState.update {
             it.copy(
                 isSearching = false,
+                isPaused = false,
                 isManualStop = manualStop || it.isManualStop,
             )
         }
     }
 
     private fun clearSearchResults() {
-        stopSearch(manualStop = true)
+        searchSessionManager.clear()
+        applySessionState(searchSessionManager.state.value)
+    }
+
+    private fun replaceLocalResults(session: BookSearchSessionState) {
+        expandedSourceJob?.cancel()
         contentQualityJob?.cancel()
-        searchResultBooks.clear()
-        queryFlow.value = ""
+        queryFlow.value = session.keyword
+        val cleared = session.keyword.isBlank()
+        if (!cleared) {
+            searchScope.update(session.scope.raw, postValue = false)
+            hasTemporaryScope = session.scope.raw != persistedSearchScopeRaw
+            syncScopeState()
+        }
         _uiState.update {
             it.copy(
-                query = "",
-                committedQuery = "",
+                query = session.keyword,
+                committedQuery = session.keyword,
+                matchMode = if (cleared) it.matchMode else session.matchMode,
+                selectedSourceTypes = if (cleared) it.selectedSourceTypes else session.types.orEmpty().toImmutableSet(),
                 results = persistentListOf(),
-                processedSources = 0,
-                totalSources = 0,
-                isSearching = false,
-                isManualStop = false,
-                hasMore = true,
-                showSuggestions = true,
+                savedScrollIndex = 0,
+                savedScrollOffset = 0,
+                showSuggestions = cleared,
                 emptyScopeAction = null,
                 expandedSourceUrl = null,
                 expandedSourceName = null,
@@ -907,7 +927,9 @@ class SearchViewModel(
                 .distinctUntilChanged()
                 .collect { scopeRaw ->
                     persistedSearchScopeRaw = scopeRaw
-                    if (!hasTemporaryScope && scopeRaw != searchScope.toString()) {
+                    if (searchSessionManager.state.value.keyword.isBlank() &&
+                        !hasTemporaryScope && scopeRaw != searchScope.toString()
+                    ) {
                         searchScope.update(scopeRaw, postValue = false)
                         syncScopeState()
                     }
@@ -928,59 +950,7 @@ class SearchViewModel(
         }
     }
 
-    private fun List<SearchBook>.toSearchResultItems(
-        shelf: Set<BookShelfKey>
-    ): List<SearchResultItemUi> {
-        return map { book ->
-            SearchResultItemUi(
-                book = book,
-                shelfState = resolveBookShelfStateUseCase.execute(
-                    name = book.name,
-                    author = book.author,
-                    url = book.bookUrl,
-                    shelf = shelf
-                )
-            )
-        }
-    }
-
-    private fun buildSearchResultItems(
-        shelf: Set<BookShelfKey>,
-    ): List<SearchResultItemUi> {
-        return searchResultBooks.values
-            .sortedWithSearchPriority(_uiState.value.committedQuery, _uiState.value.matchMode)
-            .toSearchResultItems(shelf)
-    }
-
-    /**
-     * 预览 sheet 用：直接按当前书架快照实时计算。
-     * 不要从结果列表按 bookUrl 反查——换源展开的子列表不在 results 里，反查不到会误判成不在书架。
-     */
-    fun getCurrentBookShelfState(book: SearchBook): BookShelfState =
-        resolveBookShelfStateUseCase.execute(
-            name = book.name,
-            author = book.author,
-            url = book.bookUrl,
-            shelf = bookshelfKeys.value,
-        )
-
-    private fun List<SearchResultItemUi>.withShelfState(
-        shelf: Set<BookShelfKey>
-    ): List<SearchResultItemUi> {
-        return map { item ->
-            item.copy(
-                shelfState = resolveBookShelfStateUseCase.execute(
-                    name = item.book.name,
-                    author = item.book.author,
-                    url = item.book.bookUrl,
-                    shelf = shelf
-                )
-            )
-        }
-    }
-
     private fun loadExpandedSourcePage(sourceUrl: String, page: Int) {
-        // 换源展开/加载更多可能连着触发：不取消上一次请求，旧结果会追加进新列表
         expandedSourceJob?.cancel()
         expandedSourceJob = viewModelScope.launch {
             val keyword = _uiState.value.committedQuery
@@ -992,15 +962,16 @@ class SearchViewModel(
                     page = page,
                     key = keyword,
                 )
-                val newBooks = result.books
+                // 部分书源忽略页码并重复返回首页；不能把同一 URL 交给两个 LazyColumn 项。
+                val previous = _uiState.value.expandedSourceBooks
+                val books = withContext(Dispatchers.Default) {
+                    (previous + result.books).distinctBy { it.bookUrl }.toImmutableList()
+                }
                 _uiState.update {
-                    // 书源可能返回重复项或翻页结果重叠，按 bookUrl 去重，避免 LazyColumn key 冲突
-                    val seenUrls = it.expandedSourceBooks.mapTo(HashSet()) { book -> book.bookUrl }
-                    val appended = newBooks.filter { book -> seenUrls.add(book.bookUrl) }
                     it.copy(
-                        expandedSourceBooks = (it.expandedSourceBooks + appended).toImmutableList(),
+                        expandedSourceBooks = books,
                         expandedSourceLoading = false,
-                        expandedSourceEnd = appended.isEmpty(),
+                        expandedSourceEnd = books.size == previous.size,
                         expandedSourcePage = page + 1,
                     )
                 }
@@ -1019,37 +990,6 @@ class SearchViewModel(
 
     private fun emitEffect(effect: SearchEffect) {
         _effects.tryEmit(effect)
-    }
-
-    private fun mergeSearchResults(books: List<SearchBook>) {
-        val bookUrlIndex = HashMap<String, SearchResultKey>()
-        searchResultBooks.forEach { (key, book) ->
-            bookUrlIndex[book.bookUrl] = key
-        }
-        books.forEach { book ->
-            val key = SearchResultKey(book.name, book.author)
-            val existingUrlKey = bookUrlIndex[book.bookUrl]
-            if (existingUrlKey != null && existingUrlKey != key) {
-                val existingBook = searchResultBooks[existingUrlKey]
-                if (existingBook != null) {
-                    existingBook.addOrigin(book.origin)
-                    return@forEach
-                }
-            }
-            val currentBook = searchResultBooks[key]
-            if (currentBook == null) {
-                searchResultBooks[key] = book
-                bookUrlIndex[book.bookUrl] = key
-            } else {
-                book.origins.forEach { origin -> currentBook.addOrigin(origin) }
-            }
-        }
-    }
-
-    private fun removeSearchResults(bookUrls: List<String>) {
-        if (bookUrls.isEmpty()) return
-        val removedUrls = bookUrls.toHashSet()
-        searchResultBooks.entries.removeAll { (_, book) -> book.bookUrl in removedUrls }
     }
 
     private fun Collection<SearchBook>.sortedWithSearchPriority(
@@ -1078,12 +1018,4 @@ class SearchViewModel(
         }
     }
 
-    private data class SearchResultKey(
-        val name: String,
-        val author: String,
-    )
-
-    private companion object {
-        const val EXACT_SEARCH_SINGLE_PAGE_RESULT_THRESHOLD = 3
     }
-}

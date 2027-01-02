@@ -3,14 +3,18 @@ package io.legado.app.ui.book.read
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
@@ -19,6 +23,8 @@ import io.legado.app.R
 import io.legado.app.data.repository.ReadPreferences
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.domain.usecase.BookmarkTargetVerdict
+import io.legado.app.ui.book.changesource.ChangeChapterSourceEffect
+import io.legado.app.ui.book.changesource.ChangeChapterSourceViewModel
 import io.legado.app.ui.book.read.sheet.AiRewritePresetConfigSheet
 import io.legado.app.ui.book.read.sheet.AiTextCleanSheet
 import io.legado.app.ui.book.read.sheet.AiTextRewriteSheet
@@ -48,6 +54,7 @@ import io.legado.app.ui.book.read.sheet.ToolButtonConfigSheet
 import io.legado.app.ui.book.read.sheet.UnderlineConfigSheet
 import io.legado.app.ui.dict.DictSheet
 import io.legado.app.ui.book.knowledge.CharacterQuerySheet
+import io.legado.app.ui.dict.ExternalDictSheet
 import io.legado.app.ui.widget.shareCard.ShareCardPreviewSheet
 import io.legado.app.ui.widget.components.FontFolderState
 import io.legado.app.ui.widget.components.FontSelectSheet
@@ -58,7 +65,9 @@ import io.legado.app.ui.widget.components.changeSource.ChangeSourceSheet
 import io.legado.app.ui.widget.components.checkBox.CheckboxItem
 import io.legado.app.ui.widget.components.log.AppLogSheet
 import io.legado.app.utils.toastOnUi
-import kotlinx.coroutines.flow.collectLatest
+import io.legado.app.ui.book.read.sheet.ReadAloudConfigContent
+import io.legado.app.ui.book.readaloud.player.ReadAloudPlayerViewModel
+import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 
 /**
  * Stateless reader overlays: back handling, dialogs and sheets.
@@ -162,7 +171,50 @@ fun ReadBookScreen(
     val payDialog = state.activeDialog as? ReadBookDialog.ConfirmChapterPay
     val addToBookshelfDialog = state.activeDialog as? ReadBookDialog.ConfirmAddToBookshelf
     val readRecordAliasDialog = state.activeDialog as? ReadBookDialog.ReadRecordAliasConflict
+    val externalUrlDialog = state.activeDialog as? ReadBookDialog.ConfirmOpenExternalUrl
+    val context = LocalContext.current
+    // 单章换源 ViewModel 常驻于阅读页顶层：关闭换源 Sheet 后正文获取、界面回写仍继续，
+    // 同时避免每次开关 Sheet 都重建 ViewModel 触发整源扫描。
+    val chapterSourceViewModel: ChangeChapterSourceViewModel = org.koin.androidx.compose.koinViewModel()
+    val currentIntent by rememberUpdatedState(onIntent)
+    val resources by rememberUpdatedState(LocalResources.current)
+    LaunchedEffect(chapterSourceViewModel, context) {
+        chapterSourceViewModel.effects.collect { effect ->
+            when (effect) {
+                is ChangeChapterSourceEffect.RestoreDefault -> {
+                    currentIntent(ReadBookIntent.DismissSheetIfTop(ReadBookSheet.ChangeChapterSource(effect.target)))
+                    currentIntent(ReadBookIntent.RestoreSelectedChapter(effect.target))
+                }
+                is ChangeChapterSourceEffect.ReplaceContent -> {
+                    currentIntent(
+                        ReadBookIntent.SaveChapterContent(
+                            effect.target,
+                            effect.content,
+                            effect.origin,
+                            effect.originName,
+                            effect.themeFingerprint,
+                        )
+                    )
+                    currentIntent(ReadBookIntent.DismissSheetIfTop(ReadBookSheet.ChangeChapterSource(effect.target)))
+                }
+                is ChangeChapterSourceEffect.ShowToast -> context.toastOnUi(effect.message)
+                is ChangeChapterSourceEffect.ShowToastResource ->
+                    context.toastOnUi(resources.getString(effect.messageRes))
+            }
+        }
+    }
     var rememberAliasChoice by remember(readRecordAliasDialog) { mutableStateOf(false) }
+
+    AppAlertDialog(
+        show = state.activeDialog == ReadBookDialog.ConfirmRestoreChapterSource,
+        onDismissRequest = { onIntent(ReadBookIntent.DismissDialog) },
+        title = stringResource(R.string.reader_source_restore),
+        text = stringResource(R.string.reader_source_restore_confirm),
+        confirmText = stringResource(R.string.ok),
+        onConfirm = { onIntent(ReadBookIntent.ConfirmRestoreChapterSource) },
+        dismissText = stringResource(R.string.cancel),
+        onDismiss = { onIntent(ReadBookIntent.DismissDialog) },
+    )
 
     AppAlertDialog(
         show = readRecordAliasDialog != null,
@@ -319,6 +371,8 @@ fun ReadBookScreen(
         }
         activeLayerIds = nextIds.toMap()
     }
+    // 只有栈顶弹层可见：下层保持挂载（退场动画和原生窗口创建顺序仍按栈序），但不再显示。
+    val topLayerId = topReaderSheetLayerId(layers, state.sheetStack)
     layers.forEach { layer ->
         androidx.compose.runtime.key(layer.id) {
             val alive = io.legado.app.ui.book.read.sheet.rememberSheetAlive(
@@ -326,7 +380,8 @@ fun ReadBookScreen(
                 exitMillis = 600L
             )
             if (alive) {
-                val visible = layer.present && sheetsVisible
+                val topSheet = layer.present && layer.id == topLayerId
+                val visible = topSheet && sheetsVisible
                 val layerIntent: (ReadBookIntent) -> Unit = { intent ->
                     if (layer.present) {
                         onIntent(
@@ -343,11 +398,14 @@ fun ReadBookScreen(
                         )
                     ),
                     sheetsVisible = visible,
+                    sourceSessionActive = topSheet,
+                    onOpenBubbleManage = onOpenBubbleManage,
                     aiState = aiState,
                     highlightRuleState = highlightRuleState,
                     markingState = markingState,
                     contentEditState = contentEditState,
                     contentProcessState = contentProcessState,
+                    chapterSourceViewModel = chapterSourceViewModel,
                     preferences = preferences,
                     onIntent = layerIntent,
                     onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
@@ -385,11 +443,13 @@ private data class ReaderSheetLayer(
 private fun ReadBookSheetContent(
     state: ReadBookUiState,
     sheetsVisible: Boolean,
+    sourceSessionActive: Boolean,
     aiState: ReadAiUiState,
     highlightRuleState: HighlightRuleConfigUiState,
     markingState: MarkingUiState,
     contentEditState: ContentEditUiState,
     contentProcessState: ContentProcessConfigUiState,
+    chapterSourceViewModel: ChangeChapterSourceViewModel,
     preferences: ReadPreferences,
     onIntent: (ReadBookIntent) -> Unit,
     onOpenTextSelectMenuConfig: () -> Unit,
@@ -663,30 +723,88 @@ private fun ReadBookSheetContent(
     // 朗读设置已改为 Navigation 3 整页（ReadAloudConfigScreen），阅读页不再挂弹层宿主；
     // 听书播放浮层的设置弹窗由 ReadAloudPlayerMorphHost 自己承载。
 
-    val dictSheet = state.activeSheet as? ReadBookSheet.Dict
-    DictSheet(
-        show = dictSheet != null,
-        word = dictSheet?.word ?: "",
-        onDismissRequest = dismissSheet(),
-    )
-    val characterQuerySheet = state.activeSheet as? ReadBookSheet.CharacterQuery
-    CharacterQuerySheet(
-        show = characterQuerySheet != null,
-        name = characterQuerySheet?.name ?: "",
-        onDismissRequest = dismissSheet(),
-        onJumpToChapter = { chapterIndex ->
-            onIntent(ReadBookIntent.DismissSheet)
-            onIntent(ReadBookIntent.OpenChapterResult(chapterIndex, 0))
-        },
-    )
-    val photoSheet = state.activeSheet as? ReadBookSheet.Photo
-    PhotoSheet(
-        show = photoSheet != null,
-        src = photoSheet?.src ?: "",
-        sourceOrigin = photoSheet?.sourceOrigin,
-        onDismissRequest = dismissSheet(),
-    )
-    val bookmarkSheet = state.activeSheet as? ReadBookSheet.Bookmark
+    val aloudPlayerViewModel: ReadAloudPlayerViewModel =
+        org.koin.compose.koinInject()
+    val aloudPlayerShellState by aloudPlayerViewModel.uiState.collectAsStateWithLifecycle()
+    /*
+     * 朗读设置是窗口级浮层（AppModalBottomSheet 在 miuix 引擎下走独立窗口），压上整屏页时它
+     * 不会跟着下沉，于是从「引擎与音色」「角色与配乐」里那几个跳转项进新页面时，朗读设置
+     * 还悬在新页面上面。导航栈顶不是阅读页就把它收起来；返回后栈顶回到阅读页，弹层自己摊回来，
+     * 停在哪个 tab 由 readAloudConfigTab 记着（见 ReadBookContract 里的注释）。
+     */
+    val navRouteTracker: io.legado.app.ui.main.MainNavRouteTracker = org.koin.compose.koinInject()
+    val readerIsTop = navRouteTracker.backStack.collectAsStateWithLifecycle()
+        .value.lastOrNull() is io.legado.app.ui.main.MainRouteReadBook
+    // 听书播放页是 Activity 级 morph 浮层（见 ReadAloudPlayerMorphHost），阅读器内
+    // 只保留经典控制面板自己的朗读配置卡片；两者共用同一份配置内容。
+    if (state.activeSheet is ReadBookSheet.ReadAloudConfig) {
+        AppModalBottomSheet(
+            show = visibleState.findSheet<ReadBookSheet.ReadAloudConfig>() != null && readerIsTop,
+            onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.ReadAloudConfig>()),
+            title = stringResource(R.string.aloud_config),
+        ) {
+            ReadAloudConfigContent(
+                state = state,
+                playerState = aloudPlayerShellState,
+                onIntent = onIntent,
+                onPlayerIntent = aloudPlayerViewModel::onIntent,
+                selectedTab = state.readAloudConfigTab,
+                onTabSelected = { onIntent(ReadBookIntent.SetReadAloudConfigTab(it)) },
+            )
+        }
+    }
+
+    val dictSheet = state.findSheet<ReadBookSheet.Dict>()
+    if (dictSheet != null) {
+        DictSheet(
+            show = sheetsVisible,
+            word = dictSheet.word,
+            onDismissRequest = dismissSheet(dictSheet),
+        )
+    }
+    val externalDictSheet = state.findSheet<ReadBookSheet.ExternalDict>()
+    if (externalDictSheet != null) {
+        ExternalDictSheet(
+            show = sheetsVisible,
+            apps = state.externalDictApps,
+            loading = state.externalDictLoading,
+            onSelect = { app ->
+                onIntent(
+                    ReadBookIntent.SelectExternalDictApp(
+                        app = app,
+                        text = externalDictSheet.word,
+                        gravity = externalDictSheet.gravity,
+                        height = externalDictSheet.height,
+                        width = externalDictSheet.width,
+                    )
+                )
+                dismissSheet(externalDictSheet)()
+            },
+            onDismissRequest = dismissSheet(externalDictSheet),
+        )
+    }
+    val photoSheet = state.findSheet<ReadBookSheet.Photo>()
+    if (photoSheet != null) {
+        PhotoSheet(
+            show = sheetsVisible,
+            src = photoSheet.src,
+            sourceOrigin = photoSheet.sourceOrigin,
+            onDismissRequest = dismissSheet(photoSheet),
+        )
+    }
+    val characterQuerySheet = state.findSheet<ReadBookSheet.CharacterQuery>()
+    if (characterQuerySheet != null) {
+        CharacterQuerySheet(
+            show = sheetsVisible,
+            name = characterQuerySheet.name,
+            onDismissRequest = dismissSheet(characterQuerySheet),
+            onJumpToChapter = { chapterIndex ->
+                dismissSheet(characterQuerySheet)()
+                onIntent(ReadBookIntent.OpenChapterResult(chapterIndex, 0))
+            },
+        )
+    }
+    val bookmarkSheet = state.findSheet<ReadBookSheet.Bookmark>()
     bookmarkSheet?.let { sheet ->
         BookmarkEditSheet(
             show = sheetsVisible,
@@ -779,68 +897,28 @@ private fun ReadBookSheetContent(
 
                 is ReadBookSheet.ChangeChapterSource -> {
                     val book = state.book
-                    if (book != null) {
-                        var showSheet by remember { mutableStateOf(true) }
-                        LaunchedEffect(showSheet) {
-                            if (!showSheet) {
-                                kotlinx.coroutines.delay(300)
-                                onIntent(ReadBookIntent.SetActiveSheet(null))
+                    if (book?.bookUrl == sheet.target.bookUrl && book.origin == sheet.target.defaultOrigin) {
+                        // 编辑页只遮住窗口，不解绑换源；真正退场的旧层不能解除新面板的观察。
+                        if (sourceSessionActive) {
+                            DisposableEffect(chapterSourceViewModel, sheet) {
+                                chapterSourceViewModel.initData(
+                                    book, sheet.target,
+                                    state.chapterSource?.origin ?: book.origin,
+                                )
+                                onDispose { chapterSourceViewModel.dispose() }
                             }
                         }
-                        val viewModel = androidx.compose.runtime.key(
-                            "chapter-source-${book.bookUrl}-${sheet.chapterIndex}"
-                        ) {
-                            org.koin.androidx.compose.koinViewModel<io.legado.app.ui.book.changesource.ChangeChapterSourceViewModel>()
-                        }
-                        androidx.compose.runtime.DisposableEffect(viewModel) {
-                            onDispose { viewModel.dispose() }
-                        }
-                        LaunchedEffect(book.bookUrl, sheet.chapterIndex) {
-                            viewModel.initData(
-                                book,
-                                sheet.chapterIndex,
-                                sheet.chapterTitle
-                            )
-                        }
-                        val context = androidx.compose.ui.platform.LocalContext.current
                         ChangeChapterSourceSheet(
-                            state = viewModel.uiState.collectAsStateWithLifecycle().value,
-                            onIntent = viewModel::onIntent,
-                            show = showSheet && sheetsVisible,
-                            onDismissRequest = { showSheet = false },
-                            onAnimationFinish = {
-                                if (!showSheet) onIntent(ReadBookIntent.SetActiveSheet(null))
-                            },
-                            bookScoreFlow = viewModel::bookScoreFlow,
-                            onBookScoreClick = viewModel::onBookScoreClick,
+                            uiState = chapterSourceViewModel.uiState,
+                            onIntent = chapterSourceViewModel::onIntent,
+                            show = sheetsVisible,
+                            onDismissRequest = dismissSheet,
+                            bookScoreFlow = chapterSourceViewModel::bookScoreFlow,
+                            onBookScoreClick = chapterSourceViewModel::onBookScoreClick,
                             onEditSource = { sourceUrl ->
                                 onIntent(ReadBookIntent.OpenSourceEditByUrl(sourceUrl))
                             },
                         )
-                        // Handle ReplaceContent effect
-                        LaunchedEffect(viewModel) {
-                            viewModel.effects.collectLatest { effect ->
-                                when (effect) {
-                                    is io.legado.app.ui.book.changesource.ChangeChapterSourceEffect.ReplaceContent -> {
-                                        showSheet = false
-                                        onIntent(
-                                            ReadBookIntent.SaveChapterContent(
-                                                effect.content,
-                                                sheet.chapterIndex
-                                            )
-                                        )
-                                    }
-
-                                    is io.legado.app.ui.book.changesource.ChangeChapterSourceEffect.ShowToast -> {
-                                        context.toastOnUi(effect.message)
-                                    }
-
-                                    is io.legado.app.ui.book.changesource.ChangeChapterSourceEffect.Dismiss -> {
-                                        // Handled by showSheet animation — no-op
-                                    }
-                                }
-                            }
-                        }
                     } else {
                         LaunchedEffect(sheet) {
                             onIntent(ReadBookIntent.DismissSheet)
@@ -859,7 +937,12 @@ private fun ReadBookSheetContent(
                     if (changeSourceBook != null) {
                         ChangeSourceSheet(
                             show = sheetsVisible,
-                            oldBook = changeSourceBook,
+                            sessionActive = sourceSessionActive,
+                            // 书架进度异步落盘，换源匹配应使用正在显示的章而非上次保存的位置。
+                            oldBook = changeSourceBook.copy(
+                                durChapterIndex = state.durChapterIndex,
+                                durChapterTitle = state.chapterName.ifBlank { changeSourceBook.durChapterTitle },
+                            ),
                             fromReadBookActivity = true,
                             allowAddAsNew = false,
                             dismissOnReplaceStart = true,
@@ -892,4 +975,12 @@ private fun ReadBookSheetContent(
         }
 
     }
+}
+
+private fun topReaderSheetLayerId(
+    layers: List<ReaderSheetLayer>,
+    sheetStack: List<ReadBookSheet>,
+): Long? {
+    val topSheetClass = sheetStack.lastOrNull()?.let { it::class } ?: return null
+    return layers.lastOrNull { it.present && it.sheet::class == topSheetClass }?.id
 }

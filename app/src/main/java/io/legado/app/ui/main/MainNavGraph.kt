@@ -152,6 +152,7 @@ import io.legado.app.ui.book.searchContent.SearchContentViewModel
 import io.legado.app.ui.book.source.debug.BookSourceDebugRoute
 import io.legado.app.ui.book.source.debug.BookSourceDebugViewModel
 import io.legado.app.ui.book.source.edit.BookSourceEditRoute
+import io.legado.app.ui.book.source.edit.BookSourceEditIntent
 import io.legado.app.ui.book.source.edit.BookSourceEditViewModel
 import io.legado.app.ui.book.source.manage.BookSourceRouteScreen
 import io.legado.app.ui.book.tagdetail.TagDetailRouteScreen
@@ -240,18 +241,14 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
-/** 全屏书页（阅读/漫画）走普通 nav3 场景：与文本阅读页同一段 600ms 交叉淡入淡出。 */
+/** 阅读和漫画共用同一段转场，包括预测返回；没有匹配封面时仍正常交叉淡入淡出。 */
 private fun readerEntryMetadata(predictiveBackEnabled: Boolean) = metadata {
-    put(NavDisplay.TransitionKey) {
-        fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
-    }
-    put(NavDisplay.PopTransitionKey) {
-        fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
-    }
+    val enter = fadeIn(animationSpec = tween(ReaderTransitionMillis))
+    val exit = fadeOut(animationSpec = tween(ReaderTransitionMillis))
+    put(NavDisplay.TransitionKey) { enter togetherWith exit }
+    put(NavDisplay.PopTransitionKey) { enter togetherWith exit }
     if (predictiveBackEnabled) {
-        put(NavDisplay.PredictivePopTransitionKey) { _ ->
-            fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
-        }
+        put(NavDisplay.PredictivePopTransitionKey) { _ -> enter togetherWith exit }
     }
 }
 
@@ -328,6 +325,7 @@ fun MainActivity.mainEntryProvider(
     showMangaUi: Boolean,
     useRail: Boolean,
     sharedTransitionScope: SharedTransitionScope,
+    readerTransitionState: ReaderSharedTransitionState,
     navigateToRoute: (NavKey) -> Unit,
     panesEnabled: Boolean,
     onNavigationRailWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit,
@@ -513,6 +511,39 @@ fun MainActivity.mainEntryProvider(
             onSearch = { onNavigateToRoute(MainRouteSearch(null, it.toString())) },
         )
     }
+    entry<MainRouteBookSourceEditOverlay>(
+        metadata = ModalOverlaySceneStrategy.pageSlide(onBack = onNavigateBack),
+    ) { route ->
+        val viewModel = koinViewModel<BookSourceEditViewModel>(
+            key = "BookSourceEditOverlay:${route.sourceUrl.orEmpty()}",
+        )
+        LocalPageSlideBack.current?.let { back ->
+            DisposableEffect(back, viewModel) {
+                back.value = { viewModel.onIntent(BookSourceEditIntent.RequestBack) }
+                onDispose { back.value = null }
+            }
+        }
+        BookSourceEditRoute(
+            sourceUrl = route.sourceUrl,
+            viewModel = viewModel,
+            onBack = { savedSourceUrl ->
+                if (backStack.size > 1) {
+                    closeBookPage(
+                        backStack,
+                        route,
+                        savedSourceUrl?.let { BookPageResult.SourceEdited(it) },
+                    )
+                } else {
+                    onNavigateBack()
+                }
+            },
+            onLogin = {
+                onNavigateToRoute(MainRouteSourceLogin(SourceLoginType.BookSource, it))
+            },
+            onDebug = { onNavigateToRoute(MainRouteBookSourceDebug(it)) },
+            onSearch = { onNavigateToRoute(MainRouteSearch(null, it.toString())) },
+        )
+    }
     entry<MainRouteRssSourceManage> {
         RssSourceRouteScreen(
             onBackClick = onNavigateBack,
@@ -559,6 +590,11 @@ fun MainActivity.mainEntryProvider(
     entry<MainRouteHome> {
         val mainViewModel = koinViewModel<MainViewModel>()
         val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+        val navBackStack by navRouteTracker.backStack.collectAsStateWithLifecycle()
+        val topRoute = navBackStack.lastOrNull()
+        val readerRouteOnTop = topRoute is MainRouteReadBook || topRoute is MainRouteReadManga
+        // 出栈后阅读页已不在栈顶，但退场动画可能仍在进行。
+        val readerInSharedTransition = readerRouteOnTop || readerTransitionState.isActive
         MainScreen(
             mainUiState = mainUiState,
             onIntent = mainViewModel::onIntent,
@@ -732,6 +768,7 @@ onNavigateToAuthorManagement = {
                 onNavigateToRoute(MainRouteAuthorManagement)
             },
             animatedVisibilityScope = LocalNavAnimatedContentScope.current,
+            readerInSharedTransition = readerInSharedTransition,
         )
     }
 
@@ -1003,6 +1040,7 @@ onNavigateToAuthorManagement = {
             onExit = { exitReaderGate(backStack, route) },
             onOpenLocalPasswordSettings = { onNavigateToRoute(MainRouteSettingsPrivate) },
         ) {
+            TrackReaderSharedTransition(readerTransitionState, route)
             ReaderPerfTrace.marker("nav.entry.begin")
             val readBookViewModel = koinViewModel<ReadBookViewModel>(
                 key = "ReadBook:${route.bookUrl ?: "last-read"}"
@@ -1165,7 +1203,7 @@ onNavigateToAuthorManagement = {
                     onNavigateToRoute(MainRouteTtsCache)
                 },
                 onOpenSourceEdit = { sourceUrl ->
-                    onNavigateToRoute(MainRouteBookSourceEdit(sourceUrl))
+                    onNavigateToRoute(MainRouteBookSourceEditOverlay(sourceUrl))
                 },
                 onOpenBubbleManage = {
                     onNavigateToRoute(MainRouteSettingsBubble)
@@ -1242,6 +1280,7 @@ onNavigateToAuthorManagement = {
             onExit = { exitReaderGate(backStack, route) },
             onOpenLocalPasswordSettings = { onNavigateToRoute(MainRouteSettingsPrivate) },
         ) {
+            TrackReaderSharedTransition(readerTransitionState, route)
             val mangaViewModel = koinViewModel<MangaReaderViewModel>(
                 key = "ReadManga:${route.bookUrl ?: "last-read"}",
             )
@@ -1297,7 +1336,7 @@ onNavigateToAuthorManagement = {
                     onNavigateToRoute(MainRouteSourceLogin(SourceLoginType.BookSource, sourceUrl))
                 },
                 onOpenSourceEdit = { sourceUrl ->
-                    onNavigateToRoute(MainRouteBookSourceEdit(sourceUrl))
+                    onNavigateToRoute(MainRouteBookSourceEditOverlay(sourceUrl))
                 },
                 onOpenWebView = { title, url, sourceOrigin, sourceName, sourceType ->
                     onNavigateToRoute(
@@ -1355,7 +1394,7 @@ onNavigateToAuthorManagement = {
                         )
                     },
                     onOpenSourceEdit = { sourceUrl ->
-                        onNavigateToRoute(MainRouteBookSourceEdit(sourceUrl))
+                        onNavigateToRoute(MainRouteBookSourceEditOverlay(sourceUrl))
                     },
                 )
             }
@@ -1399,7 +1438,10 @@ onNavigateToAuthorManagement = {
         )
     }
 
-    entry<MainRouteSearch> { route ->
+    entry<MainRouteSearch>(
+        metadata = ListDetailSceneStrategy.dynamicPairKey() +
+            ListDetailSceneStrategy.containerPane()
+    ) { route ->
         val searchViewModel = koinViewModel<SearchViewModel>()
 
         LaunchedEffect(route.key, route.scopeRaw, searchViewModel) {
@@ -1411,11 +1453,17 @@ onNavigateToAuthorManagement = {
             )
         }
 
+        val searchIsTop = backStack.lastOrNull() == route
+        val searchOpenedInSplitPane =
+            panesEnabled && backStack.size >= 2 && searchIsTop
         SearchRouteScreen(
             viewModel = searchViewModel,
-            onBack = {
-                onNavigateBack()
-            },
+            // 退出动画期间该 entry 仍会短暂参与组合，此时不能再把焦点/键盘拉回来。
+            autoFocusEnabled = searchIsTop,
+            autoFocusDelayMillis = if (searchOpenedInSplitPane) {
+                PANE_EXPAND_DURATION_MILLIS + 40L
+            } else 0L,
+            onBack = { if (route in backStack) onNavigateBack() },
             onOpenBookInfo = { name, author, bookUrl, origin, coverPath, sharedCoverKey ->
                 onNavigateToRoute(
                     MainRouteBookInfo(

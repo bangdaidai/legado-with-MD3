@@ -1,5 +1,7 @@
 package io.legado.app.domain.model.settings
 
+import io.legado.app.domain.model.ChapterMatchMode
+import io.legado.app.domain.model.ChangeSourceSortMode
 import io.legado.app.domain.usecase.ChangeSourceMigrationOptions
 
 data class ChangeSourceSettings(
@@ -14,6 +16,10 @@ data class ChangeSourceSettings(
     val filterLowWordCount: Boolean = false,
     val wordCountThreshold: Int = DEFAULT_WORD_COUNT_THRESHOLD,
     val keepOfficialMeta: Boolean = true,
+    /** 换源时把当前章节对齐到目标目录所使用的规则。 */
+    val chapterMatchMode: ChapterMatchMode = ChapterMatchMode.PROGRESS,
+    /** 换源结果列表的展示排序方式，不触发重新搜索。 */
+    val sortMode: ChangeSourceSortMode = ChangeSourceSortMode.DEFAULT,
     val migrateChapters: Boolean = true,
     val migrateReadingProgress: Boolean = true,
     val migrateGroup: Boolean = true,

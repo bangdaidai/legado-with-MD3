@@ -69,6 +69,7 @@ import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyGridState
+import androidx.compose.runtime.collectAsState
 
 /** 分组卡片最小宽度，常规手机为两列，更宽的屏幕按可用宽度自动增加列数。 */
 private val GroupCardMinWidth = 160.dp
@@ -109,11 +110,13 @@ fun GroupManageSheet(
     }
 
     var listData by remember { mutableStateOf(groups) }
+    var orderChanged by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val reorderableState = rememberReorderableLazyGridState(gridState) { from, to ->
         listData = listData.toMutableList().apply {
             move(from.index, to.index)
         }
+        orderChanged = true
     }
 
     LaunchedEffect(groups) {
@@ -122,12 +125,9 @@ fun GroupManageSheet(
         }
     }
 
-    var hasDragged by remember { mutableStateOf(false) }
-    LaunchedEffect(reorderableState.isAnyItemDragging) {
-        if (reorderableState.isAnyItemDragging) {
-            hasDragged = true
-        } else if (hasDragged) {
-            hasDragged = false
+    LaunchedEffect(reorderableState.isAnyItemDragging, orderChanged) {
+        if (orderChanged && !reorderableState.isAnyItemDragging) {
+            orderChanged = false
             val updatedGroups = listData.mapIndexed { index, group ->
                 group.copy(order = index)
             }
